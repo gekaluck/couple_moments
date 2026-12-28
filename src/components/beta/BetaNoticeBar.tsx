@@ -32,7 +32,7 @@ export default function BetaNoticeBar({ spaceId }: BetaNoticeBarProps) {
     return `/feedback?from=${encodeURIComponent(from)}&spaceId=${encodeURIComponent(spaceId)}`;
   }, [pathname, searchParams, spaceId]);
 
-  if (storedDismissed || dismissedInSession) {
+  if (storedDismissed || dismissedInSession || pathname === `/spaces/${spaceId}/settings`) {
     return null;
   }
 

@@ -1,73 +1,31 @@
-"use client";
-
-import { ReactNode, useId, useState } from "react";
+import type { ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 
 type Props = {
   icon: ReactNode;
   label: string;
-  previewValue?: string | null;
-  description?: string;
+  previewValue?: ReactNode;
+  description?: ReactNode;
   children: ReactNode;
-  defaultOpen?: boolean;
 };
 
-export default function SettingsDisclosure({
-  icon,
-  label,
-  previewValue,
-  description,
-  children,
-  defaultOpen = false,
-}: Props) {
-  const [open, setOpen] = useState(defaultOpen);
-  const bodyId = useId();
-
+export default function SettingsDisclosure({ icon, label, previewValue, description, children }: Props) {
   return (
-    <div className="md:py-0">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={bodyId}
-        onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center gap-3 px-4 py-3 text-left transition active:bg-[var(--surface-50)] md:hidden"
-      >
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center text-[var(--text-muted)]">
-          {icon}
-        </span>
-        <span className="flex-1 truncate text-sm font-medium text-[var(--text-primary)]">
+    <details className="group/row">
+      <summary className="flex min-h-[53px] cursor-pointer list-none items-center gap-2.5 px-3.5 py-2 text-sm font-semibold hover:bg-[#fffcf8] focus-visible:outline-offset-[-3px] [&::-webkit-details-marker]:hidden">
+        <span className="shrink-0 text-[#826a60]">{icon}</span>
+        <span className="min-w-0 flex-1">
           {label}
+          {description && <span className="mt-1 block text-[13px] font-normal leading-snug text-[#776257]">{description}</span>}
         </span>
-        {previewValue ? (
-          <span className="max-w-[50%] truncate text-xs text-[var(--text-tertiary)]">
+        {previewValue && (
+          <span className="flex max-w-[46%] items-center gap-1.5 text-[13px] font-medium text-[#755e54]">
             {previewValue}
           </span>
-        ) : null}
-        <ChevronRight
-          aria-hidden="true"
-          className={`h-4 w-4 shrink-0 text-[var(--text-tertiary)] transition-transform duration-200 ease-out ${open ? "rotate-90" : ""}`}
-        />
-      </button>
-      <div className="hidden md:block md:px-6 md:pt-6 lg:px-8 lg:pt-8">
-        <h3 className="text-base font-semibold text-[var(--text-primary)]">
-          {label}
-        </h3>
-        {description ? (
-          <p className="mt-1 text-sm text-[var(--text-muted)]">{description}</p>
-        ) : null}
-      </div>
-      <div
-        id={bodyId}
-        role="region"
-        aria-label={label}
-        className={`grid overflow-hidden transition-[grid-template-rows] duration-200 ease-out md:!grid-rows-[1fr] md:overflow-visible ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
-      >
-        <div className="min-h-0 min-w-0">
-          <div className="min-w-0 border-t border-[var(--panel-border)] px-4 pb-4 pt-4 md:border-0 md:px-6 md:pb-6 md:pt-4 lg:px-8 lg:pb-8">
-            {children}
-          </div>
-        </div>
-      </div>
-    </div>
+        )}
+        <ChevronRight size={16} className="shrink-0 text-[#8d786c] transition-transform group-open/row:rotate-90" />
+      </summary>
+      <div className="px-3.5 pb-4 pt-1 text-sm [overflow-wrap:anywhere]">{children}</div>
+    </details>
   );
 }

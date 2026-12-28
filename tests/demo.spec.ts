@@ -138,17 +138,21 @@ test.describe("demo sandbox", () => {
     page,
   }) => {
     test.slow();
+    await page.setViewportSize({ width: 390, height: 844 });
 
     await page.goto("/demo");
     await page.waitForURL("**/spaces/*/calendar");
     const spaceId = new URL(page.url()).pathname.split("/")[2];
 
     await page.goto(`/spaces/${spaceId}/settings`);
-    await expect(
-      page.getByText("Invite codes are switched off here"),
-    ).toBeAttached();
-    await expect(
-      page.getByText("Connecting Google Calendar needs a real Google sign-in"),
-    ).toBeAttached();
+    await expect(page.getByText("Off in demo")).toBeVisible();
+    await expect(page.getByText("Invite partner")).toHaveCount(0);
+    await expect(page.locator('[aria-label="Copy invite link"]')).toHaveCount(0);
+    await expect(page.locator('a[href="/api/integrations/google/start"]')).toHaveCount(0);
+    if (process.env.CAPTURE_SCREENS) {
+      await page.screenshot({ path: ".screenshots/18-settings-demo.png" });
+    }
+    await page.getByRole("button", { name: "Exit demo" }).click();
+    await expect(page).toHaveURL(/logged-out/);
   });
 });
