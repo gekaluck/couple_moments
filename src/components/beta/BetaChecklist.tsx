@@ -15,7 +15,7 @@ const ITEMS: ChecklistItem[] = [
   {
     id: "invite-partner",
     label: "Invite your partner and confirm both members appear",
-    hint: "Settings -> Members",
+    hint: "Settings → your shared space",
   },
   {
     id: "create-event",

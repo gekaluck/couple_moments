@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Settings } from "lucide-react";
+import MobileSettingsLink from "./MobileSettingsLink";
 import { listSpaceMembers } from "@/lib/couple-spaces";
 import { buildCreatorVisuals } from "@/lib/creator-colors";
 
@@ -26,8 +26,7 @@ export default async function MobileTopBar({ spaceId, spaceName, isDemo }: {
         <span className="duet-serif text-[27px]">duet</span>
       </Link>
       {isDemo && <a href="#space-notice" className="ml-2 rounded-full bg-rose-100 px-2 py-1 text-xs font-semibold text-rose-800">Demo</a>}
-      <Link href={`/spaces/${spaceId}/settings`} title={spaceName} aria-label="Settings"
-        className="-mr-2 ml-auto flex h-11 items-center gap-4 pr-2 text-[#352922]">
+      <MobileSettingsLink spaceId={spaceId} spaceName={spaceName}>
         <span className="flex -space-x-2">
           {members.map(({ userId }) => {
             const person = visuals[userId];
@@ -40,8 +39,7 @@ export default async function MobileTopBar({ spaceId, spaceName, isDemo }: {
             );
           })}
         </span>
-        <Settings size={20} strokeWidth={1.8} />
-      </Link>
+      </MobileSettingsLink>
     </header>
   );
 }

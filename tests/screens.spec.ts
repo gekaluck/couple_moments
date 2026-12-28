@@ -44,6 +44,7 @@ test("capture mobile screens", async ({ page }) => {
 
   // ---- Auth + first-run (fresh user, no space yet) ----
   const user = makeUser("shot");
+  user.name = "Alex";
   await registerUser(page, user);
   await shoot(page, "01-onboarding-default");
 
@@ -67,6 +68,8 @@ test("capture mobile screens", async ({ page }) => {
   await shoot(page, "05-memories-empty");
   await page.goto(`/spaces/${spaceId}/activity`);
   await shoot(page, "06-activity-empty");
+  await page.goto(`/spaces/${spaceId}/settings`);
+  await shoot(page, "06b-settings-solo");
 
   // ---- Seed realistic data ----
   execSync(`npx tsx scripts/seed-demo.ts ${spaceId} --reset`, {
@@ -127,6 +130,18 @@ test("capture mobile screens", async ({ page }) => {
   await page.goto(`/spaces/${spaceId}/activity`);
   await shoot(page, "12-activity-list");
   await page.goto(`/spaces/${spaceId}/settings`);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.getByText("Invite partner", { exact: true }).click();
+  await page.getByRole("button", { name: "Copy invite link" }).click();
+  await page.getByRole("button", { name: "Invite link copied" }).waitFor();
+  const invite = await page.evaluate(() => navigator.clipboard.readText());
+  await page.getByRole("button", { name: "Log out" }).click();
+  await page.waitForURL(/logged-out|login/);
+  await registerUser(page, { ...makeUser("partner"), name: "Sam" });
+  await page.goto(invite);
+  await page.getByRole("button", { name: "Join space" }).click();
+  await page.waitForURL(`**/spaces/${spaceId}/calendar*`);
+  await page.goto(`/spaces/${spaceId}/settings`);
   await shoot(page, "13-settings");
 
   // ---- Narrow (360px) re-shots of the densest screens ----
@@ -139,4 +154,8 @@ test("capture mobile screens", async ({ page }) => {
   await shoot(page, "14-calendar-month-360");
   await page.goto(`/spaces/${spaceId}/memories`);
   await shoot(page, "15-memories-list-360");
+  await page.goto(`/spaces/${spaceId}/settings`);
+  await shoot(page, "16-settings-360");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await shoot(page, "17-settings-desktop");
 });

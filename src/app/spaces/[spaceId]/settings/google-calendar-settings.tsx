@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { CalendarDays, Link2, Link2Off, RefreshCw } from 'lucide-react';
+import { CalendarDays, RefreshCw } from 'lucide-react';
+import SettingsDisclosure from './settings-disclosure';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import LocalTime from '@/components/time/LocalTime';
 
@@ -32,7 +33,8 @@ type GoogleCalendarData = {
 } | null;
 
 type GoogleCalendarSettingsProps = {
-  embedded?: boolean;
+  demo: boolean;
+  partnerName?: string;
 };
 
 const GOOGLE_CALENDAR_REQUEST_TIMEOUT_MS = 12_000;
@@ -72,34 +74,22 @@ async function getResponseError(response: Response, fallback: string) {
   return fallback;
 }
 
-export default function GoogleCalendarSettings({ embedded = false }: GoogleCalendarSettingsProps = {}) {
+export default function GoogleCalendarSettings({ demo, partnerName }: GoogleCalendarSettingsProps) {
   const router = useRouter();
   const [data, setData] = useState<GoogleCalendarData>(null);
   const [loading, setLoading] = useState(true);
+  const [updating, setUpdating] = useState<{ calendarId: string; selected: boolean } | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isDisconnectOpen, setIsDisconnectOpen] = useState(false);
 
-  const selectedCalendarsCount = data
-    ? data.calendars.filter((calendar) => calendar.selected).length
-    : 0;
-  const hasSyncError = Boolean(data?.syncState?.lastSyncError);
-  const hasSuccessfulSync = Boolean(data?.syncState?.lastSyncedAt);
-  const healthState = !data
-    ? "disconnected"
-    : data.account.isRevoked
-      ? "revoked"
-      : hasSyncError
-      ? "error"
-      : selectedCalendarsCount === 0
-        ? "no-calendars"
-        : hasSuccessfulSync
-          ? "healthy"
-          : "pending";
+  const isSelected = (calendar: Calendar) =>
+    updating?.calendarId === calendar.calendarId ? updating.selected : calendar.selected;
+  const selectedCalendarsCount = data?.calendars.filter(isSelected).length ?? 0;
 
   useEffect(() => {
-    loadData();
-  }, []);
+    if (!demo) void loadData();
+  }, [demo]);
 
   async function loadData() {
     setLoading(true);
@@ -132,10 +122,6 @@ export default function GoogleCalendarSettings({ embedded = false }: GoogleCalen
     }
   }
 
-  async function handleConnect() {
-    window.location.href = '/api/integrations/google/start';
-  }
-
   async function handleDisconnect() {
     try {
       const res = await fetch('/api/integrations/google/disconnect', {
@@ -144,6 +130,7 @@ export default function GoogleCalendarSettings({ embedded = false }: GoogleCalen
 
       if (res.ok) {
         setData(null);
+        setError(null);
         setIsDisconnectOpen(false);
         router.refresh();
       } else {
@@ -161,6 +148,8 @@ export default function GoogleCalendarSettings({ embedded = false }: GoogleCalen
   }
 
   async function handleToggleCalendar(calendarId: string, selected: boolean) {
+    setUpdating({ calendarId, selected });
+    setError(null);
     try {
       const res = await fetch('/api/integrations/google/calendars/toggle', {
         method: 'POST',
@@ -176,6 +165,8 @@ export default function GoogleCalendarSettings({ embedded = false }: GoogleCalen
       }
     } catch {
       setError('Failed to toggle calendar');
+    } finally {
+      setUpdating(null);
     }
   }
 
@@ -201,294 +192,104 @@ export default function GoogleCalendarSettings({ embedded = false }: GoogleCalen
     }
   }
 
-  if (loading) {
-    const loadingSpinner = (
-      <div className="flex items-center justify-center py-8">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-sky-200 border-t-sky-600"></div>
-      </div>
-    );
-    if (embedded) {
-      return loadingSpinner;
-    }
-    return (
-      <section className="surface border border-sky-200/70 bg-[linear-gradient(165deg,rgba(255,255,255,0.9),rgba(233,245,255,0.8))] p-6 md:p-8">
-        {loadingSpinner}
-      </section>
-    );
-  }
+  const start = "/api/integrations/google/start";
+  const action = "inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-[#faeae8] px-3.5 text-[13px] font-bold text-[#ac2c42] hover:bg-[#f9deda] disabled:opacity-60";
+  const explanation = partnerName
+    ? `Show ${partnerName} when you’re busy without sharing event titles.`
+    : "Choose which calendars show busy times in Duet.";
 
-  const header = (
-    <div className="flex flex-wrap items-start justify-between gap-4">
-      <div className="flex items-start gap-3">
-        <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-sky-200/80 bg-sky-50/90 text-sky-700 shadow-[var(--shadow-sm)]">
-          <CalendarDays className="h-5 w-5" />
-        </div>
-        <div>
-          <p className="section-kicker">Integrations</p>
-          <h3 className="text-base font-semibold text-[var(--text-primary)]">
-            Google Calendar
-          </h3>
-          <p className="mt-1 text-sm text-[var(--text-muted)]">
-            Bring in real busy time so plans feel realistic for both of you.
+  if (demo || !data) {
+    return (
+      <div className="flex items-start gap-2.5 px-3.5 pb-3.5 pt-2.5">
+        <CalendarDays size={19} className="mt-3 shrink-0 text-[#826a60]" />
+        <div className="min-w-0 flex-1">
+          <div className="flex min-h-11 flex-wrap items-center justify-between gap-1">
+            <h3 className="text-sm font-semibold">Google Calendar</h3>
+            {demo ? (
+              <span className="text-[13px] font-medium text-[#755e54]">Off in demo</span>
+            ) : loading ? (
+              <span className="text-[13px] text-[#755e54]" role="status">Checking…</span>
+            ) : error ? (
+              <button className={action} onClick={loadData}>Retry</button>
+            ) : (
+              <a className={action} href={start} aria-label="Connect Google Calendar">Connect</a>
+            )}
+          </div>
+          <p className="mt-1.5 text-pretty text-[13px] leading-snug text-[#776257] [overflow-wrap:anywhere]">
+            {demo ? "Connect in your own space to share busy times." : error || explanation}
           </p>
         </div>
       </div>
-      <span
-        className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] ${
-          data && !data.account.isRevoked
-            ? "border-emerald-200 bg-emerald-100 text-emerald-700"
-            : data?.account.isRevoked
-              ? "border-amber-200 bg-amber-100 text-amber-700"
-              : "border-slate-200 bg-white/85 text-slate-600"
-        }`}
-      >
-        {data && !data.account.isRevoked ? (
-          <Link2 className="h-3 w-3" />
-        ) : (
-          <Link2Off className="h-3 w-3" />
-        )}
-        {data?.account.isRevoked
-          ? "Reconnect required"
-          : data
-            ? "Connected"
-            : "Not connected"}
-      </span>
-    </div>
-  );
-
-  const body = (
-    <>
-      {!embedded ? header : null}
-
-      {error && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4">
-          <p className="text-sm text-red-700">{error}</p>
-          <button
-            type="button"
-            onClick={() => void loadData()}
-            className="rounded-full border border-red-200 bg-white px-3 py-1.5 text-sm font-semibold text-red-700 transition hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
-          >
-            Retry
-          </button>
-        </div>
-      )}
-
-      {!data ? (
-        error ? null : (
-          <div className="mt-5 rounded-2xl border border-white/80 bg-white/75 p-4 shadow-[var(--shadow-sm)] backdrop-blur-sm">
-            <p className="text-sm text-[var(--text-secondary)]">
-              Connect once, then choose exactly which calendars should contribute availability.
-            </p>
-            <button
-              onClick={handleConnect}
-              className="button-hover mt-3 inline-flex items-center gap-2 rounded-full border border-[var(--panel-border)] bg-white px-4 py-2 text-sm font-semibold text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--action-primary)]/35"
-            >
-              <CalendarDays className="h-4 w-4" />
-              Connect Google Calendar
-            </button>
-          </div>
-        )
-      ) : (
-        <>
-          <div className="mt-5 rounded-2xl border border-white/80 bg-white/80 p-4 shadow-[var(--shadow-sm)]">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-tertiary)]">
-              Sync health
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2 text-[11px] font-semibold uppercase tracking-[0.1em]">
-              <span
-                className={`rounded-full border px-2.5 py-1 ${
-                  healthState === "healthy"
-                    ? "border-emerald-200 bg-emerald-100 text-emerald-700"
-                    : healthState === "error" || healthState === "revoked"
-                      ? "border-red-200 bg-red-100 text-red-700"
-                      : "border-amber-200 bg-amber-100 text-amber-700"
-                }`}
-              >
-                {healthState === "healthy"
-                  ? "Healthy"
-                  : healthState === "revoked"
-                    ? "Reconnect required"
-                  : healthState === "error"
-                    ? "Needs attention"
-                    : healthState === "no-calendars"
-                      ? "No calendars selected"
-                      : "Pending first sync"}
-              </span>
-              <span className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-slate-600">
-                {selectedCalendarsCount} selected
-              </span>
-            </div>
-            <div className="mt-3 grid gap-2 text-sm text-[var(--text-secondary)]">
-              <p>
-                <span className="font-medium text-[var(--text-primary)]">Account:</span>{" "}
-                {data.account.email}
-              </p>
-              <p>
-                <span className="font-medium text-[var(--text-primary)]">
-                  Last successful sync:
-                </span>{" "}
-                {data.syncState?.lastSyncedAt ? (
-                  <LocalTime
-                    options={{
-                      month: 'short',
-                      day: 'numeric',
-                      year: 'numeric',
-                      hour: 'numeric',
-                      minute: '2-digit',
-                    }}
-                    value={data.syncState.lastSyncedAt}
-                  />
-                ) : (
-                  'Never'
-                )}
-              </p>
-              <p>
-                <span className="font-medium text-[var(--text-primary)]">
-                  Latest sync error:
-                </span>{" "}
-                {data.syncState?.lastSyncError ?? "None"}
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-5 grid gap-3">
-            <div className="rounded-2xl border border-white/80 bg-white/80 p-4 shadow-[var(--shadow-sm)]">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-tertiary)]">
-                Connected account
-              </p>
-              <p className="mt-1 text-sm font-medium text-[var(--text-primary)]">
-                {data.account.email}
-              </p>
-              {data.account.isRevoked && (
-                <p className="mt-2 inline-flex rounded-full border border-amber-200 bg-amber-100 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-amber-700">
-                  Reconnect required
-                </p>
-              )}
-            </div>
-
-            <div className="rounded-2xl border border-white/80 bg-white/80 p-4 shadow-[var(--shadow-sm)]">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-tertiary)]">
-                    Availability sync
-                  </p>
-                  <p className="mt-1 text-sm font-medium text-[var(--text-primary)]">
-                    {data.syncState?.lastSyncedAt
-                      ? (
-                        <LocalTime
-                          options={{
-                            month: 'short',
-                            day: 'numeric',
-                            year: 'numeric',
-                            hour: 'numeric',
-                            minute: '2-digit',
-                          }}
-                          value={data.syncState.lastSyncedAt}
-                        />
-                      )
-                      : 'Never synced'}
-                  </p>
-                  {data.syncState?.lastSyncError ? (
-                    <p className="mt-1 text-xs text-red-600">
-                      {data.syncState.lastSyncError}
-                    </p>
-                  ) : null}
-                </div>
-                {data.account.isRevoked ? (
-                  <button
-                    onClick={handleConnect}
-                    className="inline-flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-800 transition hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
-                  >
-                    <Link2 className="h-4 w-4" />
-                    Reconnect
-                  </button>
-                ) : (
-                  <button
-                    onClick={handleSync}
-                    disabled={syncing}
-                    className="inline-flex items-center gap-2 rounded-full border border-sky-200 bg-sky-50 px-4 py-2 text-sm font-semibold text-sky-700 transition hover:bg-sky-100 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
-                  >
-                    <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`} />
-                    {syncing ? 'Syncing...' : 'Sync now'}
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {data.calendars.length > 0 && (
-            <div className="mt-6">
-              <h4 className="text-sm font-semibold text-[var(--text-primary)]">
-                Calendars included in sync
-              </h4>
-              <p className="mt-1 text-xs text-[var(--text-muted)]">
-                Toggle calendars that should contribute to unavailable blocks.
-              </p>
-              <div className="mt-3 space-y-2">
-                {data.calendars.map((calendar) => (
-                  <label
-                    key={calendar.id}
-                    className="flex cursor-pointer items-center gap-3 rounded-xl border border-white/80 bg-white/80 p-3 shadow-[var(--shadow-sm)] transition hover:bg-white"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={calendar.selected}
-                      onChange={(e) =>
-                        handleToggleCalendar(calendar.calendarId, e.target.checked)
-                      }
-                      className="h-4 w-4 rounded border-gray-300 text-sky-600 focus:ring-sky-500"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <p className="truncate text-sm font-medium text-[var(--text-primary)]">
-                          {calendar.summary}
-                        </p>
-                        {calendar.primary && (
-                          <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-700">
-                            Primary
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    {calendar.backgroundColor && (
-                      <div
-                        className="h-4 w-4 rounded-full border border-slate-200"
-                        style={{ backgroundColor: calendar.backgroundColor }}
-                      />
-                    )}
-                  </label>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <button
-            onClick={() => setIsDisconnectOpen(true)}
-            className="mt-5 rounded-full border border-red-200 bg-red-50 px-4 py-2 text-sm font-semibold text-red-700 transition hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
-          >
-            Disconnect Google Calendar
-          </button>
-          <ConfirmDialog
-            isOpen={isDisconnectOpen}
-            onClose={() => setIsDisconnectOpen(false)}
-            onConfirm={handleDisconnect}
-            title="Disconnect Google Calendar?"
-            message="Duet will stop syncing availability from your Google calendars until you reconnect."
-            confirmLabel="Disconnect"
-            variant="danger"
-          />
-        </>
-      )}
-    </>
-  );
-
-  if (embedded) {
-    return body;
+    );
   }
 
+  const busy = syncing || !!updating || loading;
+  const revoked = data.account.isRevoked;
+  const sync = data.syncState;
+  const status = revoked ? "Reconnect" : sync?.lastSyncError || error ? "Sync issue" : "Connected";
+
   return (
-    <section className="surface border border-sky-200/70 bg-[linear-gradient(165deg,rgba(255,255,255,0.9),rgba(233,245,255,0.8))] p-6 md:p-8">
-      {body}
-    </section>
+    <SettingsDisclosure
+      icon={<CalendarDays size={19} />}
+      label="Google Calendar"
+      previewValue={<span className={status === "Connected" ? "text-[#196b60]" : "text-[#ac2c42]"}>{status}</span>}
+      description={
+        revoked ? "Allow access again to resume syncing." :
+        !selectedCalendarsCount ? "Choose calendars to share busy times." :
+        `${selectedCalendarsCount} calendar${selectedCalendarsCount === 1 ? "" : "s"} selected`
+      }
+    >
+      <div className="grid gap-3 rounded-xl bg-[#fffcf8] p-3">
+        <p className="font-medium">{data.account.email}</p>
+        <p className="text-[13px] text-[#776257]">
+          {sync?.lastSyncedAt ? (
+            <>Last synced <LocalTime value={sync.lastSyncedAt} options={{
+              month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+            }} /></>
+          ) : "No successful sync yet"}
+        </p>
+        {(error || sync?.lastSyncError) && (
+          <p role="alert" className="text-[13px] text-[#ac2c42]">{error || sync?.lastSyncError}</p>
+        )}
+        {error && <button className={action} disabled={busy} onClick={loadData}>Reload settings</button>}
+        {revoked ? (
+          <a href={start} className={action}>Reconnect Google Calendar</a>
+        ) : (
+          <>
+            {data.calendars.length > 0 && (
+              <fieldset disabled={busy}>
+                <legend className="text-[13px] text-[#776257]">{explanation}</legend>
+                {data.calendars.map((calendar) => (
+                  <label key={calendar.id} className="flex min-h-11 cursor-pointer items-center gap-2 py-1">
+                    <input type="checkbox" checked={isSelected(calendar)}
+                      onChange={(e) => handleToggleCalendar(calendar.calendarId, e.target.checked)}
+                      className="size-4 shrink-0 accent-[#b13349]" />
+                    <span className="min-w-0 flex-1">{calendar.summary}</span>
+                    {calendar.primary && <span className="text-xs text-[#776257]">Primary</span>}
+                    {calendar.backgroundColor && <span className="size-3 rounded-full" style={{ backgroundColor: calendar.backgroundColor }} />}
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            <button className={action} disabled={busy} onClick={handleSync}>
+              <RefreshCw size={16} className={syncing ? "animate-spin" : ""} />
+              {syncing ? "Syncing…" : "Sync now"}
+            </button>
+          </>
+        )}
+        <button onClick={() => setIsDisconnectOpen(true)} disabled={busy} className="min-h-11 font-medium text-[#ac2c42]">
+          Disconnect Google Calendar
+        </button>
+      </div>
+      <ConfirmDialog
+        isOpen={isDisconnectOpen}
+        onClose={() => setIsDisconnectOpen(false)}
+        onConfirm={handleDisconnect}
+        title="Disconnect Google Calendar?"
+        message="Duet will stop syncing availability from your Google calendars until you reconnect."
+        confirmLabel="Disconnect"
+        variant="danger"
+      />
+    </SettingsDisclosure>
   );
 }

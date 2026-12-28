@@ -32,7 +32,7 @@ src/
       memories/                    # Past events and memory timeline
       ideas/[ideaId]/              # Idea detail (comments, schedule/edit/delete)
       activity/                    # Change log / activity feed (absorbed Notes)
-      settings/                    # Space settings + Google calendar settings
+      settings/                    # Space, calendar, account and help. Invites appear only before pairing.
       notes/, planning/, inbox/    # Legacy redirect shims to calendar/activity
     events/[eventId]/              # Event detail (comments, ratings, photos)
     login/, register/              # Auth pages (+ forgot/reset password)
@@ -53,6 +53,7 @@ docs/90_archive/                   # Historical docs
 - Modal state is URL-driven where applicable (for deep-linkable flows).
 - Tags are stored as JSON strings and parsed with shared helpers.
 - Keep docs concise and update them when behavior or scope changes.
+- Settings saves week start and time format per device in separate cookies. Google Calendar is optional and linked per user. Logging out ends the session and keeps space membership.
 
 ## Do / do not
 - Do keep changes focused and reviewable.
