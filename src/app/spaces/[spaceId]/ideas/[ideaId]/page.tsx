@@ -38,7 +38,7 @@ import IdeaComments from "./idea-comments";
 
 type PageProps = {
   params: Promise<{ spaceId: string; ideaId: string }>;
-  searchParams?: Promise<{ from?: string; spaceId?: string }>;
+  searchParams?: Promise<{ schedule?: string; from?: string; spaceId?: string }>;
 };
 
 export default async function IdeaDetailPage({ params, searchParams }: PageProps) {
@@ -304,6 +304,7 @@ export default async function IdeaDetailPage({ params, searchParams }: PageProps
               calendarHref={calendarHref}
               mapsApiKey={mapsApiKey}
               hasGoogleCalendar={hasGoogleCalendar}
+              autoSchedule={search.schedule === "1"}
               onSchedule={handleSchedule}
               onEdit={handleEdit}
               onDelete={handleDelete}

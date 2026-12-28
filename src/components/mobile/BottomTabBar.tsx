@@ -2,18 +2,20 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { CalendarDays, Camera, Activity } from "lucide-react";
+import { House, Images, Activity } from "lucide-react";
+
+import FloatingActionButton from "./FloatingActionButton";
 
 type Tab = {
   id: string;
   label: string;
   href: string;
-  icon: typeof CalendarDays;
+  icon: typeof House;
 };
 
 const tabs = (spaceId: string): Tab[] => [
-  { id: "calendar", label: "Calendar", href: `/spaces/${spaceId}/calendar`, icon: CalendarDays },
-  { id: "memories", label: "Memories", href: `/spaces/${spaceId}/memories`, icon: Camera },
+  { id: "calendar", label: "Home", href: `/spaces/${spaceId}/calendar`, icon: House },
+  { id: "memories", label: "Memories", href: `/spaces/${spaceId}/memories`, icon: Images },
   { id: "activity", label: "Activity", href: `/spaces/${spaceId}/activity`, icon: Activity },
 ];
 
@@ -34,7 +36,7 @@ export default function BottomTabBar({ spaceId }: { spaceId: string }) {
 
   return (
     <nav className="bottom-tab-bar fixed bottom-0 left-0 right-0 z-50 md:hidden">
-      <div className="flex items-stretch justify-around px-2 pt-2 pb-[env(safe-area-inset-bottom,8px)]">
+      <div className="flex items-center justify-around pl-2 pr-4 pt-2 pb-[max(8px,env(safe-area-inset-bottom))]">
         {items.map((tab) => {
           const isActive =
             tab.id === "calendar"
@@ -50,8 +52,8 @@ export default function BottomTabBar({ spaceId }: { spaceId: string }) {
               aria-current={isActive ? "page" : undefined}
               className={`flex flex-1 flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium transition-all duration-200 active:scale-95 ${
                 isActive
-                  ? "text-[var(--action-primary)]"
-                  : "text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]"
+                  ? "text-[#ba354b]"
+                  : "text-[#77655c] hover:text-[var(--text-secondary)]"
               }`}
             >
               <Icon
@@ -60,12 +62,10 @@ export default function BottomTabBar({ spaceId }: { spaceId: string }) {
                 className="transition-transform duration-200"
               />
               <span>{tab.label}</span>
-              {isActive && (
-                <span className="mt-0.5 h-1 w-1 rounded-full bg-[var(--action-primary)]" />
-              )}
             </Link>
           );
         })}
+        <FloatingActionButton spaceId={spaceId} />
       </div>
     </nav>
   );

@@ -90,6 +90,10 @@ test("capture mobile screens", async ({ page }) => {
     .catch(() => {});
   await shoot(page, "08-calendar-day-detail");
 
+  await page.getByRole("button", { name: "Open month" }).click();
+  await shoot(page, "08b-calendar-sheet");
+  await page.getByRole("button", { name: "Back to week" }).click();
+
   // Event detail (first agenda event link).
   const eventHref = await page
     .locator('a[href*="/events/"]')
@@ -115,6 +119,11 @@ test("capture mobile screens", async ({ page }) => {
 
   await page.goto(`/spaces/${spaceId}/memories`);
   await shoot(page, "11-memories-list");
+  await page.getByRole("button", { name: "Search memories" }).click();
+  await shoot(page, "11b-memories-search");
+  await page.getByRole("link", { name: /^Open / }).first().click();
+  await page.waitForURL(/\/events\//);
+  await shoot(page, "11c-memory-detail");
   await page.goto(`/spaces/${spaceId}/activity`);
   await shoot(page, "12-activity-list");
   await page.goto(`/spaces/${spaceId}/settings`);

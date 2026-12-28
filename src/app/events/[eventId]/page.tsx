@@ -6,6 +6,8 @@ import { cookies } from "next/headers";
 
 import {
   createEventComment,
+  listEventReactions,
+  toggleEventReaction,
   createEventPhotoFromFile,
   deleteEvent,
   deleteEventPhoto,
@@ -38,6 +40,11 @@ import EventPhotoGallery from "@/components/events/EventPhotoGallery";
 import { isDemoUser } from "@/lib/demo/guard";
 import PlacePhotoStrip from "@/components/events/PlacePhotoStrip";
 import LocalTime from "@/components/time/LocalTime";
+import { ArrowLeft, Ellipsis, MapPin, MessageCirclePlus } from "lucide-react";
+import ReactionButton from "@/components/mobile/ReactionButton";
+import StoryCover from "@/components/mobile/StoryCover";
+import { Initial } from "@/components/mobile/StoryMeta";
+import ResponsiveContent from "@/components/mobile/ResponsiveContent";
 import BottomTabBar from "@/components/mobile/BottomTabBar";
 
 const PencilIcon = () => (
@@ -114,7 +121,7 @@ const RepeatIcon = () => (
 
 type PageProps = {
   params: Promise<{ eventId: string }>;
-  searchParams?: Promise<{ edit?: string; from?: string; spaceId?: string }>;
+  searchParams?: Promise<{ note?: string; edit?: string; from?: string; spaceId?: string }>;
 };
 
 type EventActionResult = {
@@ -305,6 +312,8 @@ export default async function EventPage({ params, searchParams }: PageProps) {
     }
     await createEventComment(eventIdForActions, currentUserId, content);
     revalidatePath(`/events/${eventIdForActions}`);
+    revalidatePath(`/spaces/${spaceIdForActions}/memories`);
+    revalidatePath(`/spaces/${spaceIdForActions}/calendar`);
   }
 
   async function handleDeleteComment(formData: FormData) {
@@ -316,6 +325,8 @@ export default async function EventPage({ params, searchParams }: PageProps) {
     }
     await deleteNote(commentId, currentUserId);
     revalidatePath(`/events/${eventIdForActions}`);
+    revalidatePath(`/spaces/${spaceIdForActions}/memories`);
+    revalidatePath(`/spaces/${spaceIdForActions}/calendar`);
   }
 
   async function handleRate(formData: FormData) {
@@ -386,6 +397,17 @@ export default async function EventPage({ params, searchParams }: PageProps) {
   const tags = parseTags(event.tags);
   const tagsValue = tags.join(", ");
   const isPast = isEventInPast(event);
+  const reactions = await listEventReactions(event.id);
+  const confirmedBy = reactions.filter(r => r.emoji === "✅").map(r =>
+    r.userId === userId ? "You" : memberVisuals[r.userId]?.displayName ?? "Partner");
+
+  async function toggleFavorite() {
+    "use server";
+    const result = await toggleEventReaction(eventIdForActions, await requireUserId(), "❤️");
+    revalidatePath(`/events/${eventIdForActions}`);
+    revalidatePath(`/spaces/${spaceIdForActions}/memories`);
+    return !result.removed;
+  }
   const creatorVisual = memberVisuals[event.createdByUserId];
   const creatorName = creatorVisual?.displayName || creator?.name || creator?.email || "Unknown";
   const creatorInitials =
@@ -491,28 +513,8 @@ export default async function EventPage({ params, searchParams }: PageProps) {
     );
   };
 
-  return (
-    <div className="min-h-screen page-enter">
-      <header className="border-b border-rose-200/50 bg-[linear-gradient(175deg,rgba(255,255,255,0.92),rgba(255,236,244,0.75))] backdrop-blur-xl">
-        <div className="mx-auto grid w-full max-w-[1180px] gap-4 px-4 py-5 md:grid-cols-[minmax(0,1fr)_auto] md:items-end md:px-6 md:py-7">
-          <div className="max-w-4xl">
-            <Link
-              href={backHref}
-              className="inline-flex min-h-8 items-center text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-tertiary)] transition hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300"
-            >
-              <span aria-hidden="true" className="mr-1.5 text-base leading-none">←</span>
-              {backLabel}
-            </Link>
-            <h1 className="mt-2 text-2xl font-semibold tracking-[-0.02em] text-[var(--text-primary)] font-[var(--font-display)] md:text-3xl break-words">
-              {event.title}
-            </h1>
-            <p className="mt-1 text-sm text-[var(--text-muted)]">
-              {renderEventDateSummary()}
-              <span> · </span>
-              {renderEventTime()}
-            </p>
-          </div>
-          <div className="flex w-full items-center gap-2 md:w-auto md:justify-end">
+  const eventActions = (
+          <div className="flex w-full flex-wrap items-center gap-2 md:w-auto md:justify-end">
             {isPast ? (
               <ConfirmForm
                 action={handleMoveMemoryToIdeas}
@@ -531,7 +533,7 @@ export default async function EventPage({ params, searchParams }: PageProps) {
             ) : null}
             {isPast ? (
               <Link
-                className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-rose-200 bg-white/90 text-rose-600 shadow-[var(--shadow-sm)] transition hover:border-rose-300 hover:bg-rose-50"
+                className="hidden md:inline-flex h-11 w-11 items-center justify-center rounded-full border border-rose-200 bg-white/90 text-rose-600 shadow-[var(--shadow-sm)] transition hover:border-rose-300 hover:bg-rose-50"
                 href={`/spaces/${event.coupleSpaceId}/calendar?repeat=${event.id}`}
                 title="Do this again"
                 aria-label="Do this again"
@@ -558,10 +560,83 @@ export default async function EventPage({ params, searchParams }: PageProps) {
               </button>
             </ConfirmForm>
           </div>
+  );
+
+  const note = comments.filter(comment => comment.createdAt >= event.dateTimeStart).at(-1);
+  const narratorId = note?.authorUserId ?? event.createdByUserId;
+  const narrator = memberVisuals[narratorId]?.displayName.split(" ")[0] ?? creatorName;
+  return (
+    <div className={`min-h-screen page-enter ${isPast ? "max-md:bg-[#fffcf8]" : ""}`}>
+      {isPast && <ResponsiveContent>
+        <header className="mx-auto max-w-lg text-[#332822]">
+          <div className="relative">
+            <StoryCover title={event.title} coverUrl={photos[0]?.storageUrl ?? null}
+              placeId={event.placeId} fallbackCoverUrl={placePhotoUrls?.[0] ?? null}
+              sizeClass="aspect-[1.13] min-h-72">
+              <div className="absolute inset-x-0 bottom-0 p-5 text-white">
+                <h1 className="duet-serif line-clamp-3 text-[34px] leading-[1.07] [overflow-wrap:anywhere]">{event.title}</h1>
+                {event.placeName && <div className="mt-2 flex items-center gap-1 text-sm font-semibold">
+                  <MapPin size={15} /><span className="truncate">{event.placeName}</span>
+                </div>}
+              </div>
+            </StoryCover>
+            <div className="absolute inset-x-4 top-[max(16px,env(safe-area-inset-top))] flex items-start justify-between">
+              <Link href={backHref} aria-label={backLabel} className="grid size-11 place-items-center rounded-full bg-black/45 text-white">
+                <ArrowLeft size={20} />
+              </Link>
+              <div className="relative ml-auto mr-2 size-11 [&_button]:inset-0">
+                <ReactionButton favorite active={reactions.some(r => r.userId === userId && r.emoji === "❤️")} onToggle={toggleFavorite} />
+              </div>
+              <details>
+                <summary aria-label="Memory options" className="grid size-11 cursor-pointer list-none place-items-center rounded-full bg-black/45 text-white">
+                  <Ellipsis size={22} />
+                </summary>
+                <div className="absolute right-0 top-12 max-w-full rounded-2xl bg-white p-2 shadow-lg">
+                  {eventActions}
+                </div>
+              </details>
+            </div>
+          </div>
+          <div className="mx-4 border-b border-[#eddfd5] pt-5">
+            <div className="mb-3 flex items-center gap-2 text-[13px]">
+              <Initial name={narrator} mine={narratorId === userId} />
+              <strong className="max-w-[42%] truncate">{narratorId === userId ? "You" : narrator}</strong> ·
+              <LocalTime value={event.dateTimeStart.toISOString()} options={{ month: "short", day: "numeric", year: "numeric" }} />
+            </div>
+            <p className="duet-serif line-clamp-5 text-[23px] leading-tight [overflow-wrap:anywhere]">
+              {note ? "“" + note.body + "”" : event.description || "What do you remember most?"}
+            </p>
+            <Link href={`/events/${event.id}?from=${isFromActivity ? "activity" : isFromMemories ? "memories" : "calendar"}&note=1#event-comments`}
+              className="mb-2 mt-1 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[#ab2840]">
+              <MessageCirclePlus size={17} />Add your side
+            </Link>
+          </div>
+        </header>
+      </ResponsiveContent>}
+      <header className={`${isPast ? "hidden md:block" : ""} border-b border-rose-200/50 bg-[linear-gradient(175deg,rgba(255,255,255,0.92),rgba(255,236,244,0.75))] backdrop-blur-xl`}>
+        <div className="mx-auto grid w-full max-w-[1180px] gap-4 px-4 py-5 md:grid-cols-[minmax(0,1fr)_auto] md:items-end md:px-6 md:py-7">
+          <div className="max-w-4xl">
+            <Link
+              href={backHref}
+              className="inline-flex min-h-8 items-center text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-tertiary)] transition hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300"
+            >
+              <span aria-hidden="true" className="mr-1.5 text-base leading-none">←</span>
+              {backLabel}
+            </Link>
+            <h1 className="mt-2 text-2xl font-semibold tracking-[-0.02em] text-[var(--text-primary)] font-[var(--font-display)] md:text-3xl break-words">
+              {event.title}
+            </h1>
+            <p className="mt-1 text-sm text-[var(--text-muted)]">
+              {renderEventDateSummary()}
+              <span> · </span>
+              {renderEventTime()}
+            </p>
+          </div>
+          {eventActions}
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-[1180px] flex-col gap-6 px-4 py-6 pb-24 md:px-6 md:py-8 md:pb-8">
+      <main className="mx-auto flex w-full max-w-[1180px] flex-col gap-6 px-4 py-4 pb-[calc(96px+env(safe-area-inset-bottom))] md:px-6 md:py-8 md:pb-8">
         <section className="event-details-card rounded-2xl p-6 shadow-[var(--shadow-sm)]">
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-lg font-semibold text-[var(--text-primary)] font-[var(--font-display)]">
@@ -602,6 +677,10 @@ export default async function EventPage({ params, searchParams }: PageProps) {
               <span className="event-details-value">{renderEventTime()}</span>
             </div>
 
+            {!isPast && confirmedBy.length > 0 && <div className="event-details-row">
+              <span className="event-details-label">Going</span>
+              <span className="event-details-value">{confirmedBy.join(", ")}</span>
+            </div>}
             <div className="event-details-row">
               <span className="event-details-label">Created by</span>
               <span className="event-details-value inline-flex items-center gap-2">
@@ -788,10 +867,11 @@ export default async function EventPage({ params, searchParams }: PageProps) {
 
         {isPast ? (
           <EventPhotoGallery
+            repeatHref={`/spaces/${spaceIdForActions}/calendar?repeat=${event.id}`}
             canUploadDirectly={Boolean(cloudinaryCloudName && cloudinaryUploadPreset)}
             uploadDisabledReason={
               isDemo
-                ? "Photo upload is off in the demo — the memories below already have photos."
+                ? "Photo uploads are off in this demo."
                 : null
             }
             currentUser={{
@@ -815,6 +895,8 @@ export default async function EventPage({ params, searchParams }: PageProps) {
         ) : null}
 
         <EventComments
+          key={search.note ?? "default"}
+          initiallyOpen={search.note === "1"}
           eventId={event.id}
           initialComments={comments.map((comment) => ({
             id: comment.id,

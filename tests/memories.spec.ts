@@ -52,10 +52,10 @@ test("memory card navigates to the event page", async ({ page }) => {
       has: page.getByRole("link", { name: "Activity" }),
     });
     await expect(
-      bottomNav.getByRole("link", { name: "Calendar" }),
+      bottomNav.getByRole("link", { name: "Home" }),
     ).toBeVisible();
     await expect(
-      bottomNav.getByRole("link", { name: "Calendar" }),
+      bottomNav.getByRole("link", { name: "Home" }),
     ).not.toHaveAttribute("aria-current", "page");
     await expect(
       bottomNav.getByRole("link", { name: "Memories" }),

@@ -1,7 +1,10 @@
 "use client";
 
+import Link from "next/link";
+import { photoCount } from "@/components/mobile/StoryMeta";
+
 import { Dialog, Transition } from "@headlessui/react";
-import { ChevronLeft, ChevronRight, LoaderCircle, Plus, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, LoaderCircle, Plus, Repeat2, X } from "lucide-react";
 import { Fragment, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -24,6 +27,7 @@ type EventPhoto = {
 };
 
 type EventPhotoGalleryProps = {
+  repeatHref: string;
   initialPhotos: EventPhoto[];
   canUploadDirectly: boolean;
   /**
@@ -62,6 +66,7 @@ function getUploaderLabel(photo: EventPhoto) {
 }
 
 export default function EventPhotoGallery({
+  repeatHref,
   initialPhotos,
   canUploadDirectly: canUploadDirectlyProp,
   uploadDisabledReason = null,
@@ -70,6 +75,7 @@ export default function EventPhotoGallery({
   onDeletePhoto,
   onSetPhotoAsCover,
 }: EventPhotoGalleryProps) {
+  const [manage, setManage] = useState(false);
   const [photos, setPhotos] = useState(initialPhotos);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [inlineError, setInlineError] = useState<string | null>(null);
@@ -207,7 +213,33 @@ export default function EventPhotoGallery({
 
   return (
     <>
-      <section className="rounded-2xl border border-rose-200/60 bg-[linear-gradient(150deg,rgba(255,255,255,0.96),rgba(255,240,246,0.72))] p-4 shadow-[var(--shadow-sm)] md:p-6">
+      <section className="order-first mx-auto w-full max-w-lg text-[#332822] md:hidden">
+        <div className="duet-actions">
+          <Link className="duet-action" href={repeatHref}><Repeat2 size={16} />Do this again</Link>
+          <button className="duet-action secondary" disabled={!canUploadDirectly || isPending || hasReachedPhotoLimit}
+            onClick={() => fileInputRef.current?.click()}>{isPending ? "Uploading…" : "Add photo"}</button>
+        </div>
+        {inlineError && <p role="alert" className="mt-2 text-sm text-red-700">{inlineError}</p>}
+        {photos.length > 0 && <>
+          <div className="mb-1 mt-3 flex items-center justify-between">
+            <h2 className="duet-section-title">More from that day</h2>
+            <button aria-expanded={manage} className="min-h-11 text-sm font-semibold text-[#ac2941]" onClick={() => setManage(!manage)}>
+              {manage ? "Done" : photoCount(photos.length) + " ›"}
+            </button>
+          </div>
+          {!manage && <div className="grid grid-cols-3 gap-2">
+            {photos.map((photo, index) => (
+              <button className="overflow-hidden rounded-xl" onClick={() => setSelectedPhotoId(photo.id)}
+                key={photo.id} aria-label={`View photo ${index + 1}`}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={photo.storageUrl} alt="" className="aspect-square w-full object-cover" />
+              </button>
+            ))}
+          </div>}
+        </>}
+        {(!canUploadDirectly || hasReachedPhotoLimit) && <p className="mt-3 text-xs text-[#766459]">{helperText}</p>}
+      </section>
+      <section className={`${manage ? "max-md:order-first" : "hidden md:block"} rounded-2xl border border-rose-200/60 bg-[linear-gradient(150deg,rgba(255,255,255,0.96),rgba(255,240,246,0.72))] p-4 shadow-[var(--shadow-sm)] md:p-6`}>
         <div>
           <div>
             <h3 className="text-lg font-semibold text-[var(--text-primary)] font-[var(--font-display)]">
@@ -227,7 +259,7 @@ export default function EventPhotoGallery({
           type="file"
         />
 
-        <div className="mt-4 grid items-stretch gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-4 grid grid-cols-1 items-stretch gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {photos.map((photo) => (
               <div
                 key={photo.id}
@@ -317,7 +349,7 @@ export default function EventPhotoGallery({
                           ? "Not in the demo"
                           : "Upload unavailable"}
                   </span>
-                  <span className="mt-0.5 block truncate text-xs text-[var(--text-muted)] sm:whitespace-normal">
+                  <span className="mt-0.5 block break-words text-xs text-[var(--text-muted)] sm:whitespace-normal">
                     {selectedFile
                       ? `${selectedFile.name} (${(selectedFile.size / (1024 * 1024)).toFixed(1)} MB)`
                       : canUploadDirectly

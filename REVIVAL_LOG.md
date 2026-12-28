@@ -81,6 +81,10 @@ Mobile-first per Yevhenii's standing preference. Screenshots were unavailable th
 
 **Deferred to screenshot sessions:** bug #4 (calendar feel) and pixel-polish — checklist in the design-review doc. Remaining code-progressable items: FR-2 (onboarding length), C-1/C-2/C-3 (palette/type/tap-targets), CB-1 (card refinement), LE-1/LE-2 (loading/error, memory cover perf), F13. Other first-look items: Private Beta banner eats first-screen space; two redundant create paths on calendar; onboarding tour is 8 steps.
 
+### Mobile Home and Memories (2026-12-27, branch `feat/mobile-home-memories`)
+
+The mobile calendar now leads with the next plan, a lightweight week strip and a month sheet. Saved ideas can start scheduling when the calendar is quiet. The create button sits in the bottom navigation. Memories combines a featured date with monthly photo groups, search and favorites. Past events open with a photo, note and repeat controls. No migration or Google connection is needed for these interactions. See the rollout plan for device checks.
+
 ## Phase 4 — Email invites & notifications
 
 _Not started._

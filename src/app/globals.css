@@ -464,24 +464,78 @@ h3,
    ────────────────────────────────────────────────── */
 
 .bottom-tab-bar {
-  background: rgba(255, 255, 255, 0.92);
-  border-top: 1px solid var(--panel-border);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-  /* Force GPU layer to prevent mobile browser reflow detaching from viewport */
-  transform: translateZ(0);
-  -webkit-transform: translateZ(0);
+  background: #fffefa;
+  border-top: 1px solid #efdfd5;
 }
 
-.mobile-top-bar {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.95) 0%,
-    rgba(255, 241, 247, 0.88) 100%
-  );
-  border-bottom: 1px solid rgba(237, 232, 228, 0.6);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+.duet-serif {
+  font-family: var(--font-fraunces), Georgia, serif;
+  font-weight: 500;
+  letter-spacing: -0.04em;
+}
+
+.duet-section-title {
+  font-family: var(--font-dm-sans), sans-serif;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -.03em;
+}
+
+.duet-title {
+  font-size: clamp(28px, 8.7vw, 36px);
+  line-height: 1.25;
+}
+
+.duet-card {
+  overflow: hidden;
+  border-radius: 23px;
+  background: white;
+  box-shadow: 0 0 0 1px #efe1d9, 0 5px 14px #592d1e09;
+}
+
+.duet-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.duet-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 999px;
+  min-height: 45px;
+  padding: 6px;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.2;
+  background: #ba354b;
+  color: white;
+}
+
+.duet-action.secondary {
+  background: #faebe8;
+  color: #a92940;
+}
+
+.duet-action:disabled { opacity: .65; }
+.duet-action:active { transform: scale(.98); }
+
+.duet-pill {
+  position: absolute;
+  top: 15px;
+  left: 15px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 80px);
+  background: #fffaf4;
+  color: #332822;
+  border-radius: 999px;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 650;
 }
 
 /* FAB expanded menu backdrop */
@@ -513,24 +567,6 @@ h3,
     border-radius: 20px;
     overflow: hidden;
   }
-}
-
-/* Mobile agenda view */
-.agenda-day-header {
-  position: sticky;
-  top: 52px; /* below mobile top bar */
-  z-index: 20;
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
-
-.agenda-event-row {
-  transition: background-color 0.15s ease;
-}
-
-.agenda-event-row:active {
-  background-color: rgba(0, 0, 0, 0.03);
 }
 
 /* Hide scrollbars on horizontal chip rails / swipe rails */

@@ -8,6 +8,7 @@ type PlanningCoverProps = {
   src?: string | null;
   alt: string;
   children?: ReactNode;
+  fallback?: ReactNode;
   className?: string;
   isLoading?: boolean;
   /**
@@ -22,6 +23,7 @@ export default function PlanningCover({
   src,
   alt,
   children,
+  fallback,
   className = "",
   isLoading = false,
   scrim = "overlay",
@@ -38,7 +40,7 @@ export default function PlanningCover({
       aria-busy={isLoading && !imageSrc ? "true" : undefined}
     >
       {/* Native img supports user-upload and Google place URLs without a remote-domain allowlist. */}
-      {imageSrc ? (
+      {isFallback && fallback ? fallback : imageSrc ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={imageSrc}

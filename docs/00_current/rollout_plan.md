@@ -1,12 +1,20 @@
 # Rollout Plan & Backlog
 
-Updated: 2026-07-09
+Updated: 2026-12-27
 
 ## Status
 
 Private beta, live on Vercel with real usage. **The active delivery plan is `/REVIVAL_PLAN.md` (repo root)** — phases: hygiene → mobile bug squash → design pass → email invites/notifications. This file tracks the backlog ledger and completed-cycle history.
 
 ---
+
+## Mobile Home and Memories verification
+
+Local checks on 2026-12-27 passed lint, type checking, five unit tests and a production build. The production Playwright run passed 22 tests with no retries. The email-draft test requires a configured support address and passed separately in development. Screenshots use seeded dates and fallback covers.
+
+- Run `tests/mobile.spec.ts` against disposable Postgres for cross-year day selection, repeated creation, quick replies, favorites, note entry and repeating a date.
+- Use `CAPTURE_SCREENS=1` with the Playwright screens spec for 390 and 360 px captures. Check the month sheet, search and memory detail at 390 px.
+- Before release, try both partners on physical phones. Check an all-day block, a read-only synced busy period, upload and lightbox, long captions and a Google place cover with the intended production configuration.
 
 ## Open items (owned by REVIVAL_PLAN.md phases)
 
@@ -17,7 +25,7 @@ Private beta, live on Vercel with real usage. **The active delivery plan is `/RE
 | T-3 | Playwright config + auth/seed helpers + CI step | Phase 1.3 |
 | D-2 | Decompose `calendar/page.tsx` (859 lines, inline server actions → `actions.ts`) | Phase 1.5 |
 | D-3 | Decompose `events/[eventId]/page.tsx` (806 lines, same approach) | Phase 1.5 |
-| — | Activity search: mobile + full-history (server-side `?q=`); Memories year filter on mobile | Phase 2 sweep / deferred |
+| — | Activity search: mobile + full-history (server-side `?q=`) | Phase 2 sweep / deferred |
 | — | Infinite scroll for Activity/Memories | Deferred |
 | DEMO-1 | Verify live Places photo quota, key restrictions, and attribution in production | Demo mode |
 | DEMO-2 | Set `DEMO_MODE_ENABLED`, `CRON_SECRET`, `NEXT_PUBLIC_APP_URL` in Vercel, then verify the hourly cleanup cron fires | Demo mode |
