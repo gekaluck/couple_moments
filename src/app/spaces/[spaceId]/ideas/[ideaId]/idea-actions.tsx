@@ -50,6 +50,7 @@ type IdeaActionsProps = {
   calendarHref: string;
   mapsApiKey?: string;
   hasGoogleCalendar?: boolean;
+  autoSchedule?: boolean;
   onSchedule: (formData: FormData) => Promise<ScheduleResult | void>;
   onEdit: (formData: FormData) => Promise<void>;
   onDelete: (formData: FormData) => Promise<void>;
@@ -60,13 +61,14 @@ export default function IdeaActions({
   calendarHref,
   mapsApiKey,
   hasGoogleCalendar = false,
+  autoSchedule = false,
   onSchedule,
   onEdit,
   onDelete,
 }: IdeaActionsProps) {
   const router = useRouter();
   const hasMapsKey = Boolean(mapsApiKey);
-  const [isScheduleOpen, setIsScheduleOpen] = useState(false);
+  const [isScheduleOpen, setIsScheduleOpen] = useState(autoSchedule);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isPending, startTransition] = useTransition();

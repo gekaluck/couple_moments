@@ -72,6 +72,7 @@ export async function loadCalendarPageData(params: {
         spaceId,
         from: monthStart,
         to: monthEnd,
+        includePhotos: true,
       }),
       listSpaceMembers(spaceId),
       hasGoogleCalendarWithEventsScope(userId),

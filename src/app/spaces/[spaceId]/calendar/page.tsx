@@ -10,6 +10,7 @@ import {
   dateKey,
   dateKeyInTimeZone,
   formatMonthTitle,
+  formatEventTime,
   getMonthGrid,
   resolveCalendarTimeFormat,
   resolveCalendarTimeZone,
@@ -23,6 +24,9 @@ import {
 } from "@/lib/availability";
 import {
   createEventForSpace,
+  createEventComment,
+  listEventReactions,
+  toggleEventReaction,
   deleteEvent,
 } from "@/lib/events";
 import {
@@ -57,6 +61,8 @@ import { CalendarEmptyState } from "@/components/calendar/CalendarEmptyState";
 import CalendarTimeZoneSync from "@/components/calendar/CalendarTimeZoneSync";
 import GoogleCalendarAutoSync from "@/components/calendar/GoogleCalendarAutoSync";
 import DayCell from "./day-cell";
+import MobileHome from "./mobile-home";
+import ResponsiveContent from "@/components/mobile/ResponsiveContent";
 import MobileAgendaView from "@/components/calendar/MobileAgendaView";
 import { ChevronLeft, ChevronRight, Download } from "lucide-react";
 
@@ -119,11 +125,11 @@ export default async function CalendarPage({ params, searchParams }: PageProps) 
   // Store space ID for use in server actions (avoids TypeScript narrowing issues)
   const spaceIdForActions = space.id;
 
-  // Widen the UTC query window so events near a month boundary are still
-  // available for grouping in the viewer's local time zone.
-  const monthStart = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 0));
+  // Include the leading and trailing weeks of the month sheet, plus the
+  // UTC offset at either edge of the viewer's time zone.
+  const monthStart = new Date(Date.UTC(now.getFullYear(), now.getMonth(), -7));
   const monthEnd = new Date(
-    Date.UTC(now.getFullYear(), now.getMonth() + 1, 2, 23, 59, 59, 999),
+    Date.UTC(now.getFullYear(), now.getMonth() + 1, 8, 23, 59, 59, 999),
   );
   const {
     events,
@@ -291,7 +297,7 @@ export default async function CalendarPage({ params, searchParams }: PageProps) 
       tags,
       ...place,
     });
-
+    revalidatePath(`/spaces/${spaceIdForActions}/calendar`);
   }
 
   async function handleScheduleIdea(formData: FormData): Promise<CalendarActionResult | void> {
@@ -526,13 +532,74 @@ export default async function CalendarPage({ params, searchParams }: PageProps) 
 
   const formatDateInput = (date: Date) => utcDateKey(date);
 
+  const firstPlan = upcomingEvents[0];
+  const planId = firstPlan?.id;
+  const reactions = planId ? await listEventReactions(planId) : [];
+  const confirmations = reactions.filter(r => r.emoji === "✅");
+  const partner = confirmations.find(r => r.userId !== userId);
+  const firstName = (id: string) => memberVisuals[id]?.displayName.split(" ")[0] ?? "Partner";
+  const latest = eventComments.filter(c => c.parentId === planId).at(-1);
+  const placePhoto = (value: unknown) => Array.isArray(value)
+    ? value.find((url): url is string => typeof url === "string" && /^https?:\/\//i.test(url)) ?? null
+    : null;
+
+  async function confirmPlan() {
+    "use server";
+    if (!planId) throw new Error("No upcoming plan");
+    const result = await toggleEventReaction(planId, await requireUserId(), "✅");
+    revalidatePath(`/spaces/${spaceIdForActions}/calendar`);
+    return !result.removed;
+  }
+
+  async function suggestTime(date: string, time: string) {
+    "use server";
+    const author = await requireUserId();
+    if (!planId || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)
+        || date < dateKeyInTimeZone(new Date(), calendarTimeZone)) {
+      throw new Error("Invalid suggestion");
+    }
+    // This is a proposed wall time in the sender's zone, not a reschedule.
+    const proposed = new Date(date + "T" + time + ":00Z");
+    if (utcDateKey(proposed) !== date) throw new Error("Invalid day");
+    const day = proposed.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+    const label = formatEventTime(proposed, calendarTimeFormat, "UTC");
+    const body = `How about ${day} at ${label} (${calendarTimeZone})?`;
+    const saved = await createEventComment(planId, author, body);
+    if (!saved) throw new Error("Could not post suggestion");
+    revalidatePath(`/events/${planId}`);
+    revalidatePath(`/spaces/${spaceIdForActions}/calendar`);
+    return body;
+  }
+
+  const plans = upcomingEvents.map(event => {
+    const date = dateKeyInTimeZone(event.dateTimeStart, calendarTimeZone);
+    const day = date === localTodayKey ? "Today" : date === shiftDateKey(localTodayKey, 1) ? "Tomorrow"
+      : event.dateTimeStart.toLocaleDateString("en-US", { timeZone: calendarTimeZone, weekday: "short", month: "short", day: "numeric" });
+    const comment = event.id === planId ? latest : undefined;
+    const author = comment?.authorUserId ?? event.createdByUserId;
+    return {
+      id: event.id, title: event.title, placeId: event.placeId, placeName: event.placeName,
+      coverUrl: event.photos?.[0]?.storageUrl ?? null,
+      fallbackCoverUrl: placePhoto(event.placePhotoUrls),
+      href: `/events/${event.id}`, name: firstName(author), mine: author === userId,
+      note: comment?.body, date,
+      label: event.timeIsSet ? day + " · " + formatEventTime(event.dateTimeStart, calendarTimeFormat, calendarTimeZone) : day,
+    };
+  });
+  const suggestions = ideasForPlanning.map(idea => ({
+    id: idea.id, title: idea.title, placeId: idea.placeId, placeName: idea.placeName,
+    coverUrl: null, fallbackCoverUrl: placePhoto(idea.placePhotoUrls),
+    href: `/spaces/${space.id}/ideas/${idea.id}`,
+    name: firstName(idea.createdByUserId), mine: idea.createdByUserId === userId,
+    note: idea.description,
+  })).sort((a, b) => Number(a.mine) - Number(b.mine));
+
   // Build serialized agenda data for mobile view
   const todayStart = actualToday;
   const agendaDays = (() => {
     const dayMap = new Map<string, { events: typeof events; blocks: ReturnType<typeof blocksByDay.get> }>();
 
     for (const day of monthDays) {
-      if (!day.isCurrentMonth) continue;
       const key = dateKey(day.date);
       const dayEvents = eventsByDay.get(key) ?? [];
       const dayBlocks = blocksByDay.get(key) ?? [];
@@ -545,19 +612,17 @@ export default async function CalendarPage({ params, searchParams }: PageProps) 
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([key, data]) => ({
         dateKey: key,
-        // No trailing Z: the client intentionally parses this as a local
-        // calendar date instead of shifting it across a UTC boundary.
-        dateIso: `${key}T00:00:00`,
         events: (data.events ?? []).map((event) => ({
           id: event.id,
           title: event.title,
-          description: event.description ?? null,
+          coverUrl: event.photos?.[0]?.storageUrl ?? null,
+          fallbackCoverUrl: placePhoto(event.placePhotoUrls),
+          placeId: event.placeId,
           dateTimeStartIso: event.dateTimeStart.toISOString(),
           dateTimeEndIso: event.dateTimeEnd?.toISOString() ?? null,
           timeIsSet: event.timeIsSet,
           placeName: event.placeName,
-          isPast: event.dateTimeStart < todayStart,
-          createdByUserId: event.createdByUserId,
+          isPast: (event.dateTimeEnd ?? event.dateTimeStart) < todayStart,
         })),
         blocks: (data.blocks ?? []).map((block) => {
           const createdByUserId = block.createdByUserId || "external";
@@ -580,46 +645,7 @@ export default async function CalendarPage({ params, searchParams }: PageProps) 
         }),
       }));
   })();
-  // Compact month grid for the mobile calendar strip
-  const agendaMonthGrid = {
-    weekStartsOn,
-    days: monthDays
-      .filter((day) => day.isCurrentMonth)
-      .map((day) => {
-        const key = dateKey(day.date);
-        const dayEvents = eventsByDay.get(key) ?? [];
-        const dayBlocks = blocksByDay.get(key) ?? [];
-        const prevIds = new Set(
-          (blocksByDay.get(shiftDateKey(key, -1)) ?? []).map((block) => block.id),
-        );
-        const nextIds = new Set(
-          (blocksByDay.get(shiftDateKey(key, 1)) ?? []).map((block) => block.id),
-        );
-        const blockAccentColors = Array.from(
-          new Set(
-            dayBlocks.map((block) => {
-              const createdByUserId = block.createdByUserId || "external";
-              return (
-                memberVisuals[createdByUserId]?.accent.accent ??
-                "var(--color-secondary)"
-              );
-            }),
-          ),
-        );
-        return {
-          dateKey: key,
-          dayOfMonth: day.date.getDate(),
-          isToday: key === agendaTodayKey,
-          hasPlan: dayEvents.some((event) => event.dateTimeStart >= todayStart),
-          hasMemory: dayEvents.some((event) => event.dateTimeStart < todayStart),
-          hasBlock: dayBlocks.length > 0,
-          blockSpansPrev: dayBlocks.some((block) => prevIds.has(block.id)),
-          blockSpansNext: dayBlocks.some((block) => nextIds.has(block.id)),
-          blockAccentColors,
-          addHref: buildCalendarHref(monthParam(now), { new: key }),
-        };
-      }),
-  };
+  const emptyMonth = !agendaDays.some(day => day.dateKey.startsWith(monthParam(now)));
 
   return (
     <>
@@ -628,7 +654,19 @@ export default async function CalendarPage({ params, searchParams }: PageProps) 
         {...googleAvailabilitySync}
         settingsHref={`/spaces/${space.id}/settings`}
       />
-      <section className="surface overflow-hidden p-4 md:p-5 xl:p-6">
+      <ResponsiveContent>
+        <MobileHome spaceId={space.id} today={localTodayKey} plans={plans} ideas={suggestions}
+          autoOpenIdea={autoOpenIdea} onCreateIdea={handleCreateIdea} mapsApiKey={mapsApiKey}
+          confirmed={confirmations.some(r => r.userId === userId)}
+          partnerIn={partner ? firstName(partner.userId) : undefined}
+          onConfirm={confirmPlan} onSuggest={suggestTime}>
+          <MobileAgendaView days={agendaDays} today={localTodayKey}
+            title={formatMonthTitle(now)} month={monthParam(now)}
+            grid={monthDays.map(day => dateKey(day.date))} labels={dayLabels}
+            featuredDate={plans[0]?.date} timeFormat={calendarTimeFormat} timeZone={calendarTimeZone} />
+        </MobileHome>
+      </ResponsiveContent>
+      <section className="surface hidden overflow-hidden md:block p-4 md:p-5 xl:p-6">
         {/* One-row header: create actions · month nav · view tools. The old
             version stacked kicker + helper + two mini-rows into a ~110px band. */}
         <div className="grid items-center gap-4 xl:grid-cols-[1fr_auto_1fr]">
@@ -739,20 +777,6 @@ export default async function CalendarPage({ params, searchParams }: PageProps) 
           </span>
         </div>
 
-        {/* Mobile agenda view */}
-        <div className="mt-4 md:hidden">
-          <MobileAgendaView
-            key={`${monthParam(now)}-${agendaTodayKey}`}
-            days={agendaDays}
-            todayKey={agendaTodayKey}
-            timeFormat={calendarTimeFormat}
-            monthTitle={formatMonthTitle(now)}
-            monthGrid={agendaMonthGrid}
-            prevHref={buildCalendarHref(monthParam(prevMonth))}
-            nextHref={buildCalendarHref(monthParam(nextMonth))}
-          />
-        </div>
-
         {/* Desktop month grid */}
         <div className="mt-4 hidden grid-cols-7 gap-1.5 border-b border-[var(--panel-border)] pb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)] md:grid">
           {dayLabels.map((day) => (
@@ -802,7 +826,7 @@ export default async function CalendarPage({ params, searchParams }: PageProps) 
             );
           })}
         </div>
-        {events.length === 0 && blocks.manual.length === 0 && blocks.external.length === 0 ? (
+        {emptyMonth ? (
           <div className="mt-6 hidden md:block">
             <CalendarEmptyState
               actionHref={buildCalendarHref(monthParam(now), { new: dateKey(now) })}
@@ -810,6 +834,7 @@ export default async function CalendarPage({ params, searchParams }: PageProps) 
           </div>
         ) : null}
       </section>
+      <ResponsiveContent desktop={
       <PlanningSection
         ideaCount={ideasForPlanning.length}
         planCount={upcomingEvents.length}
@@ -866,6 +891,7 @@ export default async function CalendarPage({ params, searchParams }: PageProps) 
             />
           </div>
       </PlanningSection>
+      } />
       <AvailabilityBlockModal
         isOpen={Boolean(editBlock)}
         onCloseHref={buildCalendarHref(monthParam(now))}

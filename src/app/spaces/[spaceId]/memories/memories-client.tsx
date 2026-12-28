@@ -1,13 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { MapPin } from "lucide-react";
+import { MapPin, Search, Sparkles, Repeat2, Images, Heart, X } from "lucide-react";
 
+import ReactionButton from "@/components/mobile/ReactionButton";
+import ResponsiveContent from "@/components/mobile/ResponsiveContent";
+import { Initial, photoCount } from "@/components/mobile/StoryMeta";
 import EmptyState from "@/components/ui/EmptyState";
-import PlanningCover from "@/components/planning/PlanningCover";
+import MemoryCover from "@/components/mobile/StoryCover";
 import LocalTime from "@/components/time/LocalTime";
-import { loadPlacePhotoUrls } from "@/lib/place-photos-client";
+
 
 const CalendarIcon = () => (
   <svg
@@ -27,6 +30,9 @@ type Memory = {
   title: string;
   description: string | null;
   dateTimeStart: string;
+  day: string;
+  count: number;
+  favorite: boolean;
   tags: string[];
   placeId: string | null;
   placeName: string | null;
@@ -36,116 +42,98 @@ type Memory = {
 
 type MemoriesClientProps = {
   memories: Memory[];
+  highlight: { event: Memory; label: string; quote?: string; name: string; mine: boolean } | null;
+  onFavorite: () => Promise<boolean>;
   spaceId: string;
 };
 
-type MemoryCoverProps = {
-  coverUrl: string | null;
-  fallbackCoverUrl: string | null;
-  placeId: string | null;
-  title: string;
-  children?: ReactNode;
-  sizeClass?: string;
-};
+function dateLabel(day: string, options: Intl.DateTimeFormatOptions) {
+  return new Date(day + "T12:00:00Z").toLocaleDateString("en-US", { ...options, timeZone: "UTC" });
+}
 
-function MemoryCover({
-  coverUrl,
-  fallbackCoverUrl,
-  placeId,
-  title,
-  children,
-  sizeClass = "aspect-[16/10] w-full",
-}: MemoryCoverProps) {
-  const [resolvedCoverUrl, setResolvedCoverUrl] = useState<string | null>(null);
-  const [dynamicCoverState, setDynamicCoverState] = useState<{
-    placeId: string | null;
-    url: string | null;
-    loaded: boolean;
-  }>({ placeId: null, url: null, loaded: false });
-  const uploadedCoverCandidates = useMemo(
-    () =>
-      [coverUrl]
-        .map((url) => url?.trim() ?? "")
-        .filter(
-          (url, index, list) =>
-            /^https?:\/\//i.test(url) && list.indexOf(url) === index,
-        ),
-    [coverUrl],
-  );
-  const activeCoverUrl =
-    resolvedCoverUrl && uploadedCoverCandidates.includes(resolvedCoverUrl)
-      ? resolvedCoverUrl
-      : dynamicCoverState.loaded && dynamicCoverState.placeId === placeId
-        ? dynamicCoverState.url ?? fallbackCoverUrl
-        : uploadedCoverCandidates[0] ?? fallbackCoverUrl;
-  const isResolvingCover = Boolean(
-    !resolvedCoverUrl &&
-      (uploadedCoverCandidates.length > 0 || placeId) &&
-      !(dynamicCoverState.loaded && dynamicCoverState.placeId === placeId),
-  );
+function memoryLink(event: Memory) {
+  return `/events/${event.id}?from=memories`;
+}
 
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadFreshFallback = async () => {
-      if (!placeId) {
-        if (!cancelled) {
-          setResolvedCoverUrl(null);
-          setDynamicCoverState({ placeId: null, url: null, loaded: true });
-        }
-        return;
-      }
-      const freshUrls = await loadPlacePhotoUrls(placeId, {
-        limit: 1,
-        maxWidth: 600,
-        maxHeight: 600,
-      }).catch(() => []);
-      if (!cancelled) {
-        setResolvedCoverUrl(null);
-        setDynamicCoverState({ placeId, url: freshUrls[0] ?? null, loaded: true });
-      }
-    };
-
-    const probe = (index: number) => {
-      if (index >= uploadedCoverCandidates.length) {
-        void loadFreshFallback();
-        return;
-      }
-
-      const image = new Image();
-      image.onload = () => {
-        if (!cancelled) {
-          setResolvedCoverUrl(uploadedCoverCandidates[index]);
-        }
-      };
-      image.onerror = () => probe(index + 1);
-      image.src = uploadedCoverCandidates[index];
-    };
-
-    if (uploadedCoverCandidates.length === 0) {
-      void loadFreshFallback();
-    } else {
-      probe(0);
-    }
-
-    return () => {
-      cancelled = true;
-    };
-  }, [placeId, uploadedCoverCandidates]);
-
+function MemoryHighlight({ highlight, spaceId, onFavorite }: Omit<MemoriesClientProps, "memories">) {
+  if (!highlight) return null;
+  const { event, label, quote, name, mine } = highlight;
   return (
-    <PlanningCover
-      src={activeCoverUrl}
-      alt={`${title} cover`}
-      className={sizeClass}
-      isLoading={isResolvingCover}
-    >
-      {children}
-    </PlanningCover>
+    <article className="duet-card">
+      <div className="relative">
+        <Link href={memoryLink(event)} aria-label={`Open ${event.title}`}>
+          <MemoryCover {...event} sizeClass="aspect-[1.8] min-h-44">
+            <span className="duet-pill"><Sparkles size={15} color="#ba354b" />{label}</span>
+            <div className="absolute inset-x-0 bottom-0 p-5 text-white">
+              <h2 className="duet-serif line-clamp-2 text-[28px] leading-[1.08] [overflow-wrap:anywhere]">{event.title}</h2>
+              <p className="mt-1.5 truncate text-xs font-semibold">
+                {dateLabel(event.day, { month: "short", day: "numeric", year: "numeric" })}
+                {event.placeName && " · " + event.placeName}
+              </p>
+            </div>
+          </MemoryCover>
+        </Link>
+        <ReactionButton key={event.id} favorite active={event.favorite} onToggle={onFavorite} />
+      </div>
+      <div className="p-3.5">
+        {quote ? (
+          <>
+            <blockquote className="duet-serif line-clamp-3 text-[19px] leading-tight [overflow-wrap:anywhere]">“{quote}”</blockquote>
+            <div className="mb-2 mt-1 flex items-center gap-2 text-xs">
+              <Initial name={name} mine={mine} /><strong>{mine ? "You" : name}</strong>
+              {event.count > 0 && <span>· {photoCount(event.count)}</span>}
+            </div>
+          </>
+        ) : <p className="duet-serif mb-3 text-lg">What do you remember most?</p>}
+        <div className="duet-actions">
+          <Link className="duet-action" href={`/spaces/${spaceId}/calendar?repeat=${event.id}`}><Repeat2 size={15} />Do this again</Link>
+          <Link className="duet-action secondary" href={memoryLink(event) + "&note=1"}>Add a note</Link>
+        </div>
+      </div>
+    </article>
   );
 }
 
-export default function MemoriesClient({ memories, spaceId }: MemoriesClientProps) {
+function MonthAlbum({ items, total, wide }: { items: Memory[]; total: number; wide: boolean }) {
+  return (
+    <section className="mt-4">
+      <div className="mb-2 flex items-center justify-between">
+        <h2 className="duet-serif text-[23px]">{dateLabel(items[0].day, { month: "long", year: "numeric" })}</h2>
+        <span className="text-xs text-[#786459]">{total} {total === 1 ? "memory" : "memories"}</span>
+      </div>
+      <div className="grid auto-rows-[clamp(86px,23vw,135px)] grid-cols-2 gap-2">
+        {items.map((event, index) => {
+          const large = index === 0 && items.length % 2 === 1;
+          const banner = large && (wide || items.length === 1);
+          return (
+            <Link key={event.id} href={memoryLink(event)} aria-label={`Open ${event.title}`}
+              className={large ? (banner ? "col-span-2 row-span-2" : "row-span-2") : ""}>
+              <MemoryCover tile {...event} sizeClass="h-full rounded-[15px]">
+                {event.count > 0 && <span className="absolute right-2 top-2 flex items-center gap-1 rounded-full bg-black/50 px-2 py-1 text-[10px] font-bold text-white">
+                  <Images size={12} />{event.count}
+                </span>}
+                <div className="absolute inset-x-0 bottom-0 p-2.5 text-white">
+                  <div className="text-[11px] font-semibold">{dateLabel(event.day, { month: "short", day: "numeric" })}</div>
+                  <div className={`truncate leading-tight ${banner ? "duet-serif text-[24px]" : "text-sm font-bold"}`}>{event.title}</div>
+                </div>
+              </MemoryCover>
+            </Link>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+export default function MemoriesClient({ memories, spaceId, highlight, onFavorite }: MemoriesClientProps) {
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [favorites, setFavorites] = useState(false);
+  const [savedFavorite, setSavedFavorite] = useState<{ id: string; value: boolean } | null>(null);
+  async function saveFavorite() {
+    const value = await onFavorite();
+    if (highlight) setSavedFavorite({ id: highlight.event.id, value });
+    return value;
+  }
   const [year, setYear] = useState("all");
   const [tag, setTag] = useState("all");
   const [search, setSearch] = useState("");
@@ -155,7 +143,7 @@ export default function MemoriesClient({ memories, spaceId }: MemoriesClientProp
   const years = useMemo(
     () =>
       Array.from(
-        new Set(memories.map((event) => new Date(event.dateTimeStart).getFullYear())),
+        new Set(memories.map((event) => Number(event.day.slice(0, 4)))),
       ).sort((a, b) => b - a),
     [memories],
   );
@@ -171,20 +159,34 @@ export default function MemoriesClient({ memories, spaceId }: MemoriesClientProp
     .filter((event) => {
       const matchesYear =
         year === "all" ||
-        new Date(event.dateTimeStart).getFullYear().toString() === year;
+        event.day.slice(0, 4) === year;
       const matchesTag = tag === "all" || event.tags.includes(tag);
       const matchesSearch =
         search.trim() === "" ||
-        event.title.toLowerCase().includes(search.toLowerCase()) ||
-        (event.description?.toLowerCase().includes(search.toLowerCase()) ?? false);
-      return matchesYear && matchesTag && matchesSearch;
+        [event.title, event.description, event.placeName, ...event.tags, event.day,
+          dateLabel(event.day, { month: "long", year: "numeric", day: "numeric" })]
+          .some(field => field?.toLowerCase().includes(search.trim().toLowerCase()));
+      const liked = savedFavorite?.id === event.id ? savedFavorite.value : event.favorite;
+      return (!favorites || liked) && matchesYear && matchesTag && matchesSearch;
     })
     .sort((a, b) => new Date(b.dateTimeStart).getTime() - new Date(a.dateTimeStart).getTime());
-  const hasActiveFilters = year !== "all" || tag !== "all" || search.trim() !== "";
+  const hasActiveFilters = favorites || year !== "all" || tag !== "all" || search.trim() !== "";
   const memoriesCountLabel = hasActiveFilters
     ? `Showing ${filtered.length} of ${memories.length}`
     : `${memories.length} ${memories.length === 1 ? "memory" : "memories"}`;
   const visibleMemories = filtered.slice(0, visibleCount);
+  const featured = hasActiveFilters || searchOpen || !highlight ? null
+    : savedFavorite?.id === highlight.event.id
+      ? { ...highlight, event: { ...highlight.event, favorite: savedFavorite.value } }
+      : highlight;
+  const visibleIds = new Set(visibleMemories.map(item => item.id));
+  const album = filtered.filter(event => event.id !== featured?.event.id);
+  const months = new Map<string, Memory[]>();
+  for (const event of album) {
+    const key = event.day.slice(0, 7);
+    if (!months.has(key)) months.set(key, []);
+    months.get(key)!.push(event);
+  }
   const hasMoreMemories = visibleCount < filtered.length;
 
   useEffect(() => {
@@ -202,10 +204,12 @@ export default function MemoriesClient({ memories, spaceId }: MemoriesClientProp
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [filtered.length, hasMoreMemories]);
+  }, [filtered.length, hasMoreMemories, visibleCount]);
 
   return (
-    <div className="page-enter-stagger">
+    <div>
+      <ResponsiveContent desktop={
+      <div className="page-enter-stagger">
       <section className="surface-muted p-3.5 md:p-6">
         <div>
           {/* One count, not three: the kicker count and permanent subtitle
@@ -317,19 +321,6 @@ export default function MemoriesClient({ memories, spaceId }: MemoriesClientProp
           ) : null}
         </div>
       </section>
-      {filtered.length === 0 ? (
-        <div className="surface p-6">
-          <EmptyState
-            variant="memories"
-            title="No memories yet"
-            description={
-              year !== "all" || tag !== "all" || search.trim() !== ""
-                ? "No memories match these filters. Try adjusting your selection."
-                : "Your shared memories will appear here after you complete dates together."
-            }
-          />
-        </div>
-      ) : null}
       {/* Desktop uses the full container width as a grid — the old
           single-column max-w-4xl rows were ~1100px of mostly whitespace. */}
       <div className="stagger-children mt-4 flex flex-col gap-4 md:grid md:grid-cols-2 xl:grid-cols-3">
@@ -397,6 +388,58 @@ export default function MemoriesClient({ memories, spaceId }: MemoriesClientProp
           );
         })}
       </div>
+      </div>
+      }>
+        <div className="mx-auto w-full max-w-lg text-[#332822]">
+          <div className="mb-3 flex items-center gap-1">
+            <h1 className="duet-serif duet-title mr-auto">Memories</h1>
+            <button aria-label="Search memories" aria-expanded={searchOpen} className="grid size-11 place-items-center"
+              onClick={() => {
+                setSearchOpen(!searchOpen);
+                setSearch("");
+                setTag("all");
+                setFavorites(false);
+                setVisibleCount(12);
+              }}>
+              {searchOpen ? <X size={20} /> : <Search size={20} />}
+            </button>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-3 top-3"><CalendarIcon /></span>
+              <select className="h-10 appearance-none rounded-full border border-[#ebdcd4] bg-white pl-9 pr-3 text-[13px] font-semibold"
+                aria-label="Filter memories by year" value={year}
+                onChange={e => { setYear(e.target.value); setVisibleCount(12); }}>
+                <option value="all">All years</option>
+                {years.map(value => <option key={value}>{value}</option>)}
+              </select>
+            </div>
+          </div>
+          {searchOpen && <div className="mb-3">
+            <input type="search" aria-label="Search memories" placeholder="Search dates, places, tags" autoFocus
+              className="mb-2 min-h-11 w-full rounded-2xl bg-[#f4ede7] px-4 text-base"
+              value={search} onChange={e => { setSearch(e.target.value); setVisibleCount(12); }} />
+            <div className="flex items-center gap-2">
+              <button aria-pressed={favorites} onClick={() => { setFavorites(!favorites); setVisibleCount(12); }}
+                className="flex h-10 items-center gap-1 rounded-full border border-[#ebdcd4] px-3 text-sm aria-pressed:bg-rose-100">
+                <Heart size={14} /> Favorites
+              </button>
+              {tags.length > 0 && <select className="h-10 min-w-0 rounded-full border border-[#ebdcd4] px-3 text-sm"
+                aria-label="Filter memories by tag" value={tag} onChange={e => { setTag(e.target.value); setVisibleCount(12); }}>
+                <option value="all">All tags</option>
+                {tags.map(value => <option key={value}>{value}</option>)}
+              </select>}
+            </div>
+          </div>}
+          <MemoryHighlight highlight={featured} spaceId={spaceId} onFavorite={saveFavorite} />
+          {Array.from(months.entries()).map(([key, items], index) => {
+            const shown = items.filter(item => visibleIds.has(item.id));
+            return shown.length ? <MonthAlbum key={key} items={shown} total={items.length} wide={index % 2 === 1} /> : null;
+          })}
+        </div>
+      </ResponsiveContent>
+      {!filtered.length && <div className="surface mt-4 p-6">
+        <EmptyState variant="memories" title={hasActiveFilters ? "No matching memories" : "No memories yet"}
+          description={hasActiveFilters ? "Try a different search or filter." : "Your past dates will appear here. Add a date from the past to start your album."} />
+      </div>}
       {hasMoreMemories ? (
         <div ref={loadMoreRef} className="py-6 text-center text-xs font-medium text-[var(--text-tertiary)]">
           Loading more memories...

@@ -1,26 +1,24 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState, useTransition } from "react";
+import { Dialog } from "@headlessui/react";
 import Link from "next/link";
-import {
-  Clock,
-  MapPin,
-  ChevronLeft,
-  ChevronRight,
-  Plus,
-  X,
-} from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { formatEventTime, shiftDateKey, type CalendarTimeFormat } from "@/lib/calendar";
+import StoryCover from "@/components/mobile/StoryCover";
 
 type AgendaEvent = {
   id: string;
   title: string;
-  description: string | null;
+  coverUrl: string | null;
+  fallbackCoverUrl: string | null;
+  placeId: string | null;
   dateTimeStartIso: string;
   dateTimeEndIso: string | null;
   timeIsSet: boolean;
   placeName: string | null;
   isPast: boolean;
-  createdByUserId: string;
 };
 
 type AgendaBlock = {
@@ -38,517 +36,164 @@ type AgendaBlock = {
 
 type AgendaDayData = {
   dateKey: string;
-  dateIso: string;
   events: AgendaEvent[];
   blocks: AgendaBlock[];
 };
 
-export type MonthGridDay = {
-  dateKey: string;
-  dayOfMonth: number;
-  isToday: boolean;
-  hasPlan: boolean;
-  hasMemory: boolean;
-  hasBlock: boolean;
-  blockSpansPrev: boolean;
-  blockSpansNext: boolean;
-  blockAccentColors: string[];
-  addHref: string;
-};
 
-type MonthGrid = {
-  weekStartsOn: 0 | 1;
-  days: MonthGridDay[];
-};
-
-type MobileAgendaViewProps = {
+type Props = {
   days: AgendaDayData[];
-  todayKey: string;
-  timeFormat: "12h" | "24h";
-  monthTitle: string;
-  monthGrid?: MonthGrid;
-  /** Month navigation, folded into the strip header on mobile so the page
-      doesn't need a separate Prev/Next pill row. */
-  prevHref?: string;
-  nextHref?: string;
+  grid: string[];
+  labels: string[];
+  month: string;
+  title: string;
+  today: string;
+  featuredDate?: string;
+  timeFormat: CalendarTimeFormat;
+  timeZone: string;
 };
 
-const WEEKDAY_LABELS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
-
-function formatTime(isoString: string, timeFormat: "12h" | "24h"): string {
-  const date = new Date(isoString);
-  if (timeFormat === "12h") {
-    return date.toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    });
-  }
-  return date.toLocaleTimeString("en-US", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
+function fullDate(key: string) {
+  return new Date(key + "T12:00:00Z").toLocaleDateString("en-US", {
+    timeZone: "UTC", weekday: "long", month: "long", day: "numeric", year: "numeric",
   });
-}
-
-function formatDayHeader(
-  dateIso: string,
-  todayKey: string,
-  dateKey: string,
-): { primary: string; secondary: string } {
-  const date = new Date(dateIso);
-
-  if (dateKey === todayKey) {
-    return {
-      primary: "Today",
-      secondary: date.toLocaleDateString("en-US", {
-        weekday: "long",
-        month: "short",
-        day: "numeric",
-      }),
-    };
-  }
-
-  const today = new Date(todayKey + "T00:00:00");
-  const tomorrow = new Date(today);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const tomorrowKey = `${tomorrow.getFullYear()}-${`${tomorrow.getMonth() + 1}`.padStart(2, "0")}-${`${tomorrow.getDate()}`.padStart(2, "0")}`;
-  if (dateKey === tomorrowKey) {
-    return {
-      primary: "Tomorrow",
-      secondary: date.toLocaleDateString("en-US", {
-        weekday: "long",
-        month: "short",
-        day: "numeric",
-      }),
-    };
-  }
-
-  return {
-    primary: date.toLocaleDateString("en-US", {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-    }),
-    secondary: "",
-  };
-}
-
-function formatFullDayLabel(dateKey: string) {
-  return new Date(dateKey + "T00:00:00").toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  });
-}
-
-type MonthStripProps = {
-  grid: MonthGrid;
-  selectedKey: string | null;
-  onSelectDay: (dateKey: string) => void;
-  monthTitle?: string;
-  prevHref?: string;
-  nextHref?: string;
-};
-
-function MonthStrip({
-  grid,
-  selectedKey,
-  onSelectDay,
-  monthTitle,
-  prevHref,
-  nextHref,
-}: MonthStripProps) {
-  const weeks = useMemo(() => {
-    if (grid.days.length === 0) {
-      return [] as (MonthGridDay | null)[][];
-    }
-    const firstDow = new Date(grid.days[0].dateKey + "T00:00:00").getDay();
-    const offset = (firstDow - grid.weekStartsOn + 7) % 7;
-    const cells: (MonthGridDay | null)[] = [
-      ...Array.from({ length: offset }, () => null),
-      ...grid.days,
-    ];
-    while (cells.length % 7 !== 0) {
-      cells.push(null);
-    }
-    const result: (MonthGridDay | null)[][] = [];
-    for (let i = 0; i < cells.length; i += 7) {
-      result.push(cells.slice(i, i + 7));
-    }
-    return result;
-  }, [grid]);
-
-  if (weeks.length === 0) {
-    return null;
-  }
-
-  const labels = [
-    ...WEEKDAY_LABELS.slice(grid.weekStartsOn),
-    ...WEEKDAY_LABELS.slice(0, grid.weekStartsOn),
-  ];
-
-  return (
-    <div className="mb-3 rounded-2xl border border-[var(--panel-border)] bg-white/75 px-2 pt-1 shadow-[var(--shadow-xs)]">
-      {monthTitle ? (
-        <div className="flex items-center justify-between">
-          {prevHref ? (
-            <Link
-              href={prevHref}
-              aria-label="Previous month"
-              className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-white active:scale-95"
-            >
-              <ChevronLeft size={18} />
-            </Link>
-          ) : (
-            <span className="h-11 w-11" />
-          )}
-          <span className="text-sm font-semibold tracking-[-0.01em] text-[var(--text-primary)] font-[var(--font-display)]">
-            {monthTitle}
-          </span>
-          {nextHref ? (
-            <Link
-              href={nextHref}
-              aria-label="Next month"
-              className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-white active:scale-95"
-            >
-              <ChevronRight size={18} />
-            </Link>
-          ) : (
-            <span className="h-11 w-11" />
-          )}
-        </div>
-      ) : null}
-      <div className="grid grid-cols-7">
-        {labels.map((label) => (
-          <span
-            key={label}
-            className="py-1 text-center text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-tertiary)]"
-          >
-            {label}
-          </span>
-        ))}
-      </div>
-      {weeks.map((week, weekIndex) => (
-        <div key={weekIndex} className="grid grid-cols-7">
-          {week.map((day, dayIndex) => {
-            if (!day) {
-              return <span key={`empty-${dayIndex}`} />;
-            }
-            const hasContent = day.hasPlan || day.hasMemory || day.hasBlock;
-            const isMultiDayBlock =
-              day.hasBlock && (day.blockSpansPrev || day.blockSpansNext);
-            const isSelected = day.dateKey === selectedKey;
-            const blockColors = day.blockAccentColors.length
-              ? day.blockAccentColors
-              : ["var(--color-secondary)"];
-            const blockSpanBackground =
-              blockColors.length === 1
-                ? blockColors[0]
-                : `linear-gradient(90deg, ${blockColors.join(", ")})`;
-            const numberClasses = day.isToday
-              ? "flex h-6 w-6 items-center justify-center rounded-full bg-[var(--action-primary)] text-xs font-bold text-white"
-              : `flex h-6 w-6 items-center justify-center text-xs ${
-                  hasContent
-                    ? "font-semibold text-[var(--text-primary)]"
-                    : "text-[var(--text-tertiary)]"
-                }`;
-
-            return (
-              <button
-                key={day.dateKey}
-                type="button"
-                aria-pressed={isSelected}
-                aria-label={`${formatFullDayLabel(day.dateKey)}${isSelected ? " (selected)" : ""}`}
-                data-has-plan={day.hasPlan || undefined}
-                className={`relative flex h-12 w-full flex-col items-center rounded-xl pt-1 transition active:scale-95 ${
-                  isSelected ? "bg-rose-50 ring-1 ring-rose-300" : ""
-                }`}
-                onClick={() => onSelectDay(day.dateKey)}
-              >
-                <span className={numberClasses}>{day.dayOfMonth}</span>
-                <span className="mt-0.5 flex h-1 items-center gap-0.5">
-                  {day.hasPlan ? (
-                    <span className="h-1 w-1 rounded-full bg-[var(--action-primary)]" />
-                  ) : null}
-                  {day.hasMemory ? (
-                    <span className="h-1 w-1 rounded-full bg-[var(--calendar-memory-dot)]" />
-                  ) : null}
-                  {day.hasBlock && (!isMultiDayBlock || isSelected)
-                    ? blockColors.slice(0, 2).map((color) => (
-                        <span
-                          key={color}
-                          className="h-1 w-1 rounded-full"
-                          style={{ backgroundColor: color }}
-                        />
-                      ))
-                    : null}
-                </span>
-                {isMultiDayBlock && !isSelected ? (
-                  <span
-                    aria-hidden="true"
-                    className={`absolute bottom-1 left-0 right-0 h-[3px] ${
-                      day.blockSpansPrev ? "" : "ml-2 rounded-l-full"
-                    } ${day.blockSpansNext ? "" : "mr-2 rounded-r-full"}`}
-                    style={{ background: blockSpanBackground }}
-                  />
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
-      ))}
-    </div>
-  );
 }
 
 export default function MobileAgendaView({
-  days,
-  todayKey,
-  timeFormat,
-  monthTitle,
-  monthGrid,
-  prevHref,
-  nextHref,
-}: MobileAgendaViewProps) {
-  const [selectedKey, setSelectedKey] = useState<string | null>(() =>
-    monthGrid?.days.some((day) => day.dateKey === todayKey) ? todayKey : null,
-  );
-  const resolvedTodayKey = todayKey;
+  days, grid, labels, month, title, today, featuredDate, timeFormat, timeZone,
+}: Props) {
+  const router = useRouter();
+  const path = usePathname();
+  const [expanded, setExpanded] = useState(false);
+  const [choice, setChoice] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const anchor = today.startsWith(month) ? today : month + "-01";
+  const start = Math.floor(grid.indexOf(anchor) / 7) * 7;
+  const currentWeek = grid.slice(start, start + 7);
+  const defaultDay = featuredDate && currentWeek.includes(featuredDate) ? featuredDate : anchor;
+  const selected = choice && grid.includes(choice) ? choice : defaultDay;
+  const index = Math.floor(grid.indexOf(selected) / 7) * 7;
+  const byDate = new Map(days.map(day => [day.dateKey, day]));
+  const detail = byDate.get(selected);
+  const time = (iso: string) => formatEventTime(new Date(iso), timeFormat, timeZone);
 
-  const daysWithContent = days.filter(
-    (day) => day.events.length > 0 || day.blocks.length > 0,
-  );
-
-  function handleSelectDay(dateKey: string) {
-    setSelectedKey(dateKey);
+  function select(key: string) {
+    startTransition(() => {
+      setChoice(key);
+      if (!key.startsWith(month)) {
+        router.replace(`${path}?month=${key.slice(0, 7)}`, { scroll: false });
+      }
+    });
   }
 
-  function renderDay(day: AgendaDayData) {
-    const header = formatDayHeader(day.dateIso, resolvedTodayKey, day.dateKey);
-    const isToday = day.dateKey === resolvedTodayKey;
+  function move(direction: number) {
+    if (!expanded) return select(shiftDateKey(selected, direction * 7));
+    const first = month + "-01";
+    const adjacent = shiftDateKey(first, direction > 0 ? 32 : -1);
+    select(adjacent.slice(0, 7) + "-01");
+  }
 
-    return (
-      <div key={day.dateKey} className="relative">
-        <div
-          className={`agenda-day-header px-1 py-2 ${
-            isToday ? "border-l-2 border-[var(--action-primary)]" : ""
-          }`}
-        >
-          <div className="flex items-baseline gap-2">
-            <span
-              className={`text-sm font-semibold ${
-                isToday
-                  ? "text-[var(--action-primary)]"
-                  : "text-[var(--text-primary)]"
-              }`}
-            >
-              {header.primary}
-            </span>
-            {header.secondary && (
-              <span className="text-xs text-[var(--text-muted)]">
-                {header.secondary}
+  const controls = (monthView: boolean) => (
+    <div aria-busy={pending}>
+      <div className="flex items-center">
+        {monthView ? (
+          <Dialog.Title className="duet-serif mr-auto text-[23px]">{title}</Dialog.Title>
+        ) : (
+          <button type="button" aria-label={`Open month, ${title}`} aria-haspopup="dialog"
+            onClick={() => setExpanded(true)} className="mr-auto flex min-h-11 items-center gap-1.5 font-bold">
+            {title}<ChevronDown size={17} color="#ba354b" />
+          </button>
+        )}
+        <button className="min-h-11 px-2 text-[13px] font-semibold text-[#af3045]" disabled={pending}
+          onClick={() => select(today)}>Today</button>
+        {[-1, 1].map(direction => (
+          <button key={direction} disabled={pending}
+            aria-label={`${direction < 0 ? "Previous" : "Next"} ${monthView ? "month" : "week"}`}
+            onClick={() => move(direction)} className="grid size-10 place-items-center last:-mr-2">
+            {direction < 0 ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}
+          </button>
+        ))}
+      </div>
+      <div className="grid grid-cols-7 text-center">
+        {labels.map(label => <span key={label} className="text-xs text-[#664f44]">{label}</span>)}
+        {(monthView ? grid : grid.slice(index, index + 7)).map(key => {
+          const day = byDate.get(key);
+          const plan = day?.events.some(event => !event.isPast);
+          const block = day?.blocks[0];
+          return (
+            <button key={key} type="button" disabled={pending}
+              className="relative grid h-[46px] place-items-center text-[15px] font-semibold"
+              data-has-plan={Boolean(plan)} aria-current={key === today ? "date" : undefined}
+              aria-pressed={key === selected}
+              aria-label={fullDate(key) + (day?.events.length ? ", " + day.events.map(e => e.title).join(", ") : "") + (block ? ", busy" : "")}
+              onClick={() => !expanded && choice === key ? setChoice(null) : select(key)}>
+              <span className={`grid size-8 place-items-center rounded-full ${key === selected && (choice || expanded || key === featuredDate)
+                ? "bg-[#ba354b] text-white shadow-sm"
+                : key === today ? "bg-[#fae9e6] text-[#ad2940]" : monthView && !key.startsWith(month) ? "text-[#907d74]" : ""}`}>
+                {Number(key.slice(-2))}
               </span>
-            )}
+              <span className="absolute bottom-0 flex gap-0.5">
+                {!!day?.events.length && <span className={`size-1 rounded-full ${plan ? "bg-[#ba354b]" : "bg-[#987e6d]"}`} />}
+                {block && <span className="h-1 w-2 rounded-full" style={{ background: block.accentColor }} />}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {(monthView || (!expanded && choice)) && (
+        <section className="mt-2 border-t border-[#efdfd5] pb-2" aria-live="polite">
+          <div className="flex items-center justify-between gap-2">
+            <strong className="text-[15px]">{fullDate(selected).split(", ").slice(0, 2).join(", ")}</strong>
+            <Link href={`${path}?month=${selected.slice(0, 7)}&new=${selected}`}
+              onClick={() => setExpanded(false)} className="flex min-h-11 items-center gap-1 text-xs font-bold text-[#aa2941]">
+              <Plus size={14} /> Add event
+            </Link>
           </div>
-        </div>
-
-        <div className="flex flex-col gap-1.5 pb-3">
-          {day.blocks.map((block) => {
-            const blockStyle = {
-              backgroundColor: block.accentSoft,
-              borderColor: `color-mix(in srgb, ${block.accentColor} 40%, transparent)`,
-            };
-            const content = (
-              <>
-                <div
-                  className="h-8 w-1 flex-shrink-0 rounded-full"
-                  style={{ backgroundColor: block.accentColor }}
-                />
-                <div className="min-w-0 flex-1">
-                  <p
-                    className="truncate text-sm font-medium"
-                    style={{ color: block.accentText }}
-                  >
-                    {block.title}
-                  </p>
-                  <div className="mt-0.5 flex items-center gap-2 text-xs" style={{ color: block.accentText, opacity: 0.7 }}>
-                    {block.source === "GOOGLE" ? (
-                      <span className="inline-flex items-center gap-1">
-                        <Clock size={11} />
-                        {formatTime(block.startAtIso, timeFormat)}
-                        {" - "}
-                        {formatTime(block.endAtIso, timeFormat)}
-                      </span>
-                    ) : (
-                      <span>All day</span>
-                    )}
-                    <span>
-                      {block.creatorName}
-                      {block.source === "GOOGLE" && " · Google"}
-                    </span>
-                  </div>
-                </div>
-              </>
-            );
-
-            return block.editHref ? (
-              <Link
-                key={`block-${block.id}-${day.dateKey}`}
-                href={block.editHref}
-                className="agenda-event-row flex items-center gap-3 rounded-xl border border-dashed px-3 py-2.5 active:scale-[0.99]"
-                style={blockStyle}
-              >
-                {content}
-              </Link>
-            ) : (
-              <div
-                key={`block-${block.id}-${day.dateKey}`}
-                className="agenda-event-row flex items-center gap-3 rounded-xl border border-dashed px-3 py-2.5"
-                style={blockStyle}
-              >
-                {content}
+          {!detail && <p className="text-sm text-[#77645a]">No plans yet</p>}
+          {detail?.blocks.map(block => {
+            const row = (
+              <div className="mb-1 rounded-xl border-l-4 px-3 py-2 text-sm"
+                style={{ background: block.accentSoft, color: block.accentText, borderColor: block.accentColor }}>
+                <strong>{block.title}</strong> · {block.creatorName}
+                <div className="text-xs">{block.source === "GOOGLE"
+                  ? `${time(block.startAtIso)} – ${time(block.endAtIso)} · Google` : "All day"}</div>
               </div>
             );
+            return block.editHref
+              ? <Link key={block.id} href={block.editHref} onClick={() => setExpanded(false)}>{row}</Link>
+              : <div key={block.id}>{row}</div>;
           })}
-
-          {day.events.map((event) => (
-            <Link
-              key={`event-${event.id}-${day.dateKey}`}
-              href={`/events/${event.id}`}
-              className="agenda-event-row flex items-center gap-3 rounded-xl border border-[var(--panel-border)] bg-white px-3 py-2.5 shadow-[var(--shadow-xs)] active:scale-[0.99]"
-            >
-              <div
-                className={`self-stretch w-1 flex-shrink-0 rounded-full ${
-                  event.isPast
-                    ? "bg-[var(--calendar-memory-dot)]"
-                    : "bg-[var(--action-primary)]"
-                }`}
-              />
+          {detail?.events.map(event => (
+            <Link key={event.id} href={`/events/${event.id}`} className="flex items-center gap-3 py-1.5">
+              <StoryCover tile {...event} sizeClass="size-13 shrink-0 rounded-xl" />
               <div className="min-w-0 flex-1">
-                <p
-                  className={`truncate text-sm font-medium ${
-                    event.isPast
-                      ? "text-[var(--text-secondary)]"
-                      : "text-[var(--text-primary)]"
-                  }`}
-                >
-                  {event.title}
-                </p>
-                {event.description && (
-                  <p className="mt-0.5 line-clamp-1 text-xs text-[var(--text-muted)]">
-                    {event.description}
-                  </p>
-                )}
-                <div className="mt-0.5 flex items-center gap-2 text-xs text-[var(--text-muted)]">
-                  {event.timeIsSet && (
-                    <span className="inline-flex items-center gap-1">
-                      <Clock size={11} />
-                      {formatTime(event.dateTimeStartIso, timeFormat)}
-                      {event.dateTimeEndIso && (
-                        <>
-                          {" - "}
-                          {formatTime(event.dateTimeEndIso, timeFormat)}
-                        </>
-                      )}
-                    </span>
-                  )}
-                  {event.placeName && (
-                    <span className="inline-flex items-center gap-1 truncate">
-                      <MapPin size={11} />
-                      <span className="truncate">{event.placeName}</span>
-                    </span>
-                  )}
-                  {!event.timeIsSet && !event.placeName && (
-                    <span>Anytime</span>
-                  )}
+                <div className="truncate text-[15px] font-bold">{event.title}</div>
+                <div className="truncate text-xs text-[#725c51]">
+                  {event.placeName && event.placeName + " · "}
+                  {event.timeIsSet ? time(event.dateTimeStartIso) + (event.dateTimeEndIso ? " – " + time(event.dateTimeEndIso) : "") : "All day"}
                 </div>
               </div>
-              <svg
-                className="h-4 w-4 flex-shrink-0 text-[var(--text-tertiary)]"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2}
-              >
-                <path
-                  d="M9 5l7 7-7 7"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
+              <ChevronRight size={16} />
             </Link>
           ))}
+        </section>
+      )}
+    </div>
+  );
+
+  return (
+    <section aria-label="Calendar" className="mt-2 border-b border-[#efdfd5] pb-2">
+      {controls(false)}
+      <Dialog open={expanded} onClose={() => setExpanded(false)} className="relative z-[70]">
+        <div aria-hidden="true" className="fixed inset-0 bg-[#281b16]/35" />
+        <div className="fixed inset-0 flex items-end justify-center">
+          <Dialog.Panel className="max-h-[94dvh] w-full max-w-lg overflow-y-auto rounded-t-[28px] bg-[#fffcf8] px-5 pb-[max(20px,env(safe-area-inset-bottom))] text-[#332822]">
+            <div className="mx-auto my-3 h-1 w-10 rounded-full bg-[#e3d5ca]" />
+            {expanded && controls(true)}
+            <button className="duet-action mt-2 w-full" onClick={() => setExpanded(false)}>Back to week</button>
+          </Dialog.Panel>
         </div>
-      </div>
-    );
-  }
-
-  const monthStrip = monthGrid ? (
-    <MonthStrip
-      grid={monthGrid}
-      selectedKey={selectedKey}
-      onSelectDay={handleSelectDay}
-      monthTitle={monthTitle}
-      prevHref={prevHref}
-      nextHref={nextHref}
-    />
-  ) : null;
-
-  // Day-focused view: a day is selected in the month strip
-  if (selectedKey) {
-    const selectedDay = daysWithContent.find(
-      (day) => day.dateKey === selectedKey,
-    );
-    const selectedGridDay = monthGrid?.days.find(
-      (day) => day.dateKey === selectedKey,
-    );
-
-    return (
-      <div className="flex flex-col">
-        {monthStrip}
-        <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-rose-100 bg-rose-50/60 px-3 py-2">
-          <span className="min-w-0 truncate text-xs font-semibold text-rose-700">
-            {formatFullDayLabel(selectedKey)}
-          </span>
-          <span className="flex shrink-0 items-center gap-1.5">
-            {selectedGridDay ? (
-              <Link
-                href={selectedGridDay.addHref}
-                className="inline-flex min-h-10 items-center gap-1 rounded-full bg-[var(--action-primary)] px-3 py-1.5 text-[11px] font-semibold text-white transition active:scale-95"
-              >
-                <Plus size={12} strokeWidth={2.5} />
-                Add
-              </Link>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => setSelectedKey(null)}
-              className="inline-flex min-h-10 items-center gap-1 rounded-full border border-rose-200 bg-white/80 px-3 py-1.5 text-[11px] font-medium text-rose-700 transition active:scale-95"
-            >
-              <X size={12} />
-              Close
-            </button>
-          </span>
-        </div>
-        {selectedDay ? (
-          renderDay(selectedDay)
-        ) : (
-          <div className="flex flex-col items-center justify-center py-10 text-center">
-            <div className="mb-3 rounded-2xl bg-rose-50 p-4">
-              <Clock size={28} className="text-rose-400" />
-            </div>
-            <p className="text-base font-semibold text-[var(--text-primary)]">
-              Nothing planned this day
-            </p>
-            <p className="mt-1 text-sm text-[var(--text-muted)]">
-              A free evening is a blank canvas
-            </p>
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  return <div className="flex flex-col">{monthStrip}</div>;
+      </Dialog>
+    </section>
+  );
 }

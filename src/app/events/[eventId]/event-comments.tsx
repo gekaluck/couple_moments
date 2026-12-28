@@ -26,6 +26,7 @@ type Comment = {
 };
 
 type EventCommentsProps = {
+  initiallyOpen?: boolean;
   eventId: string;
   initialComments: Comment[];
   currentUserId: string;
@@ -40,6 +41,7 @@ type EventCommentsProps = {
 };
 
 export default function EventComments({
+  initiallyOpen = false,
   eventId,
   initialComments,
   currentUserId,
@@ -52,7 +54,7 @@ export default function EventComments({
   const [isPending, startTransition] = useTransition();
   const formRef = useRef<HTMLFormElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
-  const [isComposerOpen, setIsComposerOpen] = useState(false);
+  const [isComposerOpen, setIsComposerOpen] = useState(initiallyOpen);
   const [pendingDeleteComment, setPendingDeleteComment] = useState<Comment | null>(null);
   const [optimisticComments, updateOptimisticComments] = useOptimistic(
     initialComments,
@@ -119,7 +121,7 @@ export default function EventComments({
     }
 
     composerRef.current?.focus();
-    composerRef.current?.scrollIntoView({ block: "nearest" });
+    composerRef.current?.scrollIntoView({ block: "center" });
   }, [isComposerOpen]);
 
   return (

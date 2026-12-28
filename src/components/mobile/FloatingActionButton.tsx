@@ -80,12 +80,11 @@ export default function FloatingActionButton({ spaceId }: FloatingActionButtonPr
       )}
       <div
         ref={menuRef}
-        className="fixed right-4 z-50 md:hidden"
-        style={{ bottom: "calc(68px + env(safe-area-inset-bottom, 8px) + 12px)" }}
+        className="relative z-50 ml-2 md:hidden"
       >
         {/* Expanded menu items */}
         {isOpen && (
-          <div className="mb-3 flex flex-col items-end gap-2 animate-scale-in origin-bottom-right">
+          <div className="absolute bottom-full right-0 mb-3 flex whitespace-nowrap flex-col items-end gap-2 animate-scale-in origin-bottom-right">
             {createItems.map((item) => {
               const Icon = item.icon;
               return (
@@ -106,8 +105,9 @@ export default function FloatingActionButton({ spaceId }: FloatingActionButtonPr
         {/* FAB button */}
         <button
           type="button"
+          aria-expanded={isOpen}
           aria-label={isOpen ? "Close create menu" : "Create new item"}
-          className={`fab ml-auto flex h-14 w-14 items-center justify-center rounded-full bg-[var(--action-primary)] text-white shadow-[var(--shadow-lg)] transition-transform duration-200 active:scale-95 ${
+          className={`fab ml-auto flex size-12 items-center justify-center rounded-full bg-[#ba354b] text-white shadow-md transition-transform duration-200 active:scale-95 ${
             isOpen ? "rotate-45" : ""
           }`}
           onClick={() => setIsOpen((prev) => !prev)}

@@ -91,6 +91,14 @@ This file records high-level decisions and trade-offs. Add dated entries as they
 - Alternatives considered: Generate and commit stock photos — rejected for now because they are detached from the seeded venues. Download Google Places photos during deployment — rejected because cached Places photos and URLs carry storage restrictions. Fetch during sandbox provisioning — rejected because it adds latency and would persist short-lived URLs.
 - Consequences: Demo cards need `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`, consume Places photo quota, and fall back gracefully when the API is unavailable. API key referrer restrictions and usage quotas are required production controls. Stored Place IDs should be reviewed or refreshed annually.
 
+## 2026-12-27 - Mobile Home and Memories
+
+The calendar URL serves the mobile Home screen and the desktop month view. On phones, Home leads with the next plan or a saved idea. Tapping the month opens the full calendar. Both views respect the saved time zone, time format and week start.
+
+Duet stores confirmations and favorites as per-user event reactions. A suggested time creates an attributed comment with the sender’s time zone. Only editing a plan can change its scheduled time. These shortcuts work independently of Google Calendar and send no email.
+
+Memories highlights a calendar-day anniversary or the latest past event. Quotes come from comments written after the event started. The chronological album excludes the highlight until search or filters are active.
+
 ## Links
 - READ_THIS_FIRST.md
 - docs/00_current/ARCHITECTURE.md

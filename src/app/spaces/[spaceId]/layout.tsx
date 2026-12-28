@@ -11,7 +11,6 @@ import DemoBar from "@/components/demo/DemoBar";
 import SpaceNav from "./space-nav";
 import MobileTopBar from "@/components/mobile/MobileTopBar";
 import BottomTabBar from "@/components/mobile/BottomTabBar";
-import FloatingActionButton from "@/components/mobile/FloatingActionButton";
 
 type LayoutProps = {
   children: ReactNode;
@@ -68,10 +67,10 @@ export default async function SpaceLayout({ children, params }: LayoutProps) {
   };
 
   return (
-    <div className="min-h-screen">
-      <MobileTopBar {...navProps} />
+    <div className="min-h-screen max-md:flex max-md:flex-col max-md:bg-[#fffcf8]">
+      <MobileTopBar spaceId={space.id} spaceName={navProps.spaceName} isDemo={space.isDemo} />
       <SpaceNav {...navProps} />
-      <div className="mx-auto mt-4 w-full max-w-[1220px] px-3 md:px-6">
+      <div id="space-notice" className="mx-auto mt-4 w-full max-w-[1220px] px-3 max-md:order-1 max-md:mb-[calc(90px+env(safe-area-inset-bottom))] md:px-6">
         {/* One bar, never two — a demo visitor gets the demo notice instead of
             the beta notice. */}
         {space.isDemo ? (
@@ -80,12 +79,9 @@ export default async function SpaceLayout({ children, params }: LayoutProps) {
           <BetaNoticeBar spaceId={space.id} />
         )}
       </div>
-      {/* pb-36 clears the tab bar AND the FAB (bottom ~136px on mobile) so the
-          last list item is never trapped underneath them. */}
-      <main className="mx-auto flex w-full max-w-[1220px] flex-col gap-6 overflow-x-hidden px-3 pb-36 pt-4 md:gap-10 md:px-6 md:pb-12 md:pt-10">
+      <main className="mx-auto flex w-full max-w-[1220px] flex-col gap-6 overflow-x-hidden px-4 pb-2 pt-1 md:gap-10 md:px-6 md:pb-12 md:pt-10">
         {children}
       </main>
-      <FloatingActionButton spaceId={space.id} />
       <BottomTabBar spaceId={space.id} />
     </div>
   );
