@@ -24,9 +24,7 @@ import {
 } from "@/lib/availability";
 import {
   createEventForSpace,
-  createEventComment,
   listEventReactions,
-  toggleEventReaction,
   deleteEvent,
 } from "@/lib/events";
 import {
@@ -535,41 +533,13 @@ export default async function CalendarPage({ params, searchParams }: PageProps) 
   const firstPlan = upcomingEvents[0];
   const planId = firstPlan?.id;
   const reactions = planId ? await listEventReactions(planId) : [];
-  const confirmations = reactions.filter(r => r.emoji === "✅");
+  const confirmations = reactions.filter(r => r.emoji === "✅" && r.userId !== firstPlan.createdByUserId);
   const partner = confirmations.find(r => r.userId !== userId);
   const firstName = (id: string) => memberVisuals[id]?.displayName.split(" ")[0] ?? "Partner";
   const latest = eventComments.filter(c => c.parentId === planId).at(-1);
   const placePhoto = (value: unknown) => Array.isArray(value)
     ? value.find((url): url is string => typeof url === "string" && /^https?:\/\//i.test(url)) ?? null
     : null;
-
-  async function confirmPlan() {
-    "use server";
-    if (!planId) throw new Error("No upcoming plan");
-    const result = await toggleEventReaction(planId, await requireUserId(), "✅");
-    revalidatePath(`/spaces/${spaceIdForActions}/calendar`);
-    return !result.removed;
-  }
-
-  async function suggestTime(date: string, time: string) {
-    "use server";
-    const author = await requireUserId();
-    if (!planId || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)
-        || date < dateKeyInTimeZone(new Date(), calendarTimeZone)) {
-      throw new Error("Invalid suggestion");
-    }
-    // This is a proposed wall time in the sender's zone, not a reschedule.
-    const proposed = new Date(date + "T" + time + ":00Z");
-    if (utcDateKey(proposed) !== date) throw new Error("Invalid day");
-    const day = proposed.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
-    const label = formatEventTime(proposed, calendarTimeFormat, "UTC");
-    const body = `How about ${day} at ${label} (${calendarTimeZone})?`;
-    const saved = await createEventComment(planId, author, body);
-    if (!saved) throw new Error("Could not post suggestion");
-    revalidatePath(`/events/${planId}`);
-    revalidatePath(`/spaces/${spaceIdForActions}/calendar`);
-    return body;
-  }
 
   const plans = upcomingEvents.map(event => {
     const date = dateKeyInTimeZone(event.dateTimeStart, calendarTimeZone);
@@ -582,8 +552,8 @@ export default async function CalendarPage({ params, searchParams }: PageProps) 
       coverUrl: event.photos?.[0]?.storageUrl ?? null,
       fallbackCoverUrl: placePhoto(event.placePhotoUrls),
       href: `/events/${event.id}`, name: firstName(author), mine: author === userId,
-      note: comment?.body, date,
-      label: event.timeIsSet ? day + " · " + formatEventTime(event.dateTimeStart, calendarTimeFormat, calendarTimeZone) : day,
+      note: comment?.body, date, organizer: event.createdByUserId === userId, timeIsSet: event.timeIsSet,
+      label: event.timeIsSet ? day + " · " + formatEventTime(event.dateTimeStart, calendarTimeFormat, calendarTimeZone) : day + " · Time open",
     };
   });
   const suggestions = ideasForPlanning.map(idea => ({
@@ -658,8 +628,7 @@ export default async function CalendarPage({ params, searchParams }: PageProps) 
         <MobileHome spaceId={space.id} today={localTodayKey} plans={plans} ideas={suggestions}
           autoOpenIdea={autoOpenIdea} onCreateIdea={handleCreateIdea} mapsApiKey={mapsApiKey}
           confirmed={confirmations.some(r => r.userId === userId)}
-          partnerIn={partner ? firstName(partner.userId) : undefined}
-          onConfirm={confirmPlan} onSuggest={suggestTime}>
+          partnerIn={partner ? firstName(partner.userId) : undefined}>
           <MobileAgendaView days={agendaDays} today={localTodayKey}
             title={formatMonthTitle(now)} month={monthParam(now)}
             grid={monthDays.map(day => dateKey(day.date))} labels={dayLabels}

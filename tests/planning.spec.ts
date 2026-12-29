@@ -102,7 +102,7 @@ test("core planning flow: event, idea, schedule, delete reverts idea", async ({
     expect(ideaHref).toBeTruthy();
     await page.goto(ideaHref!);
     await page.waitForURL(/\/ideas\//);
-    await page.getByRole("button", { name: "Plan / remember" }).first().click();
+    await page.getByRole("button", { name: "Pick a day" }).first().click();
     await page.fill('input[name="date"]', isoDateDaysFromNow(10));
     await page.getByRole("button", { name: "Plan idea" }).click();
     // Scheduling navigates to the created event's page

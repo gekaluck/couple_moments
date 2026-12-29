@@ -134,15 +134,15 @@ export default function IdeaActions({
   return (
     <>
       <button
-        className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-[var(--idea-new)] px-4 py-2.5 text-sm font-semibold text-white shadow-[var(--shadow-sm)] transition hover:bg-[#b87a35] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 md:flex-none md:py-2"
+        className="duet-action flex-1 md:max-w-xs"
         type="button"
         onClick={() => setIsScheduleOpen(true)}
       >
         <Calendar className="h-4 w-4" />
-        Plan / remember
+        Pick a day
       </button>
       <button
-        className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--panel-border)] bg-white/90 text-[var(--text-primary)] shadow-[var(--shadow-sm)] transition hover:border-slate-300 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
+        className="duet-action secondary w-11"
         type="button"
         title="Edit idea"
         aria-label="Edit idea"
@@ -151,7 +151,7 @@ export default function IdeaActions({
         <Pencil className="h-4 w-4" />
       </button>
       <button
-        className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-red-200 bg-white/90 text-red-600 shadow-[var(--shadow-sm)] transition hover:border-red-300 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
+        className="grid size-11 place-items-center rounded-full text-[#896d61] hover:bg-rose-50 hover:text-rose-700"
         type="button"
         title="Delete idea"
         aria-label="Delete idea"
@@ -177,7 +177,7 @@ export default function IdeaActions({
             ) : null}
           </div>
           <form
-            className="grid gap-3"
+            className="grid grid-cols-1 gap-3"
             onSubmit={(event) => {
               event.preventDefault();
               const formData = new FormData(event.currentTarget);
@@ -296,7 +296,7 @@ export default function IdeaActions({
         title="Edit idea"
       >
         <form
-          className="grid gap-4"
+          className="grid grid-cols-1 gap-4"
           onSubmit={(event) => {
             event.preventDefault();
             const formData = new FormData(event.currentTarget);
