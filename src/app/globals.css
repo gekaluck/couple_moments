@@ -392,73 +392,6 @@ h3,
 .page-enter-stagger > *:nth-child(5) { animation-delay: 0.25s; }
 .page-enter-stagger > *:nth-child(6) { animation-delay: 0.3s; }
 
-.event-details-card {
-  background: linear-gradient(135deg, #faf7f5 0%, #fff8f4 100%);
-  border: 1px solid rgba(217, 79, 92, 0.08);
-  border-radius: 16px;
-  position: relative;
-  overflow: hidden;
-}
-
-.event-details-card::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 28px;
-  right: 28px;
-  height: 2px;
-  background: linear-gradient(90deg, var(--action-primary) 0%, transparent 100%);
-  opacity: 0.3;
-}
-
-.event-details-row {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  padding: 8px 0;
-  border-bottom: none;
-  transition: background-color 0.2s ease;
-}
-
-.event-details-row:hover {
-  background: rgba(217, 79, 92, 0.02);
-  border-radius: 6px;
-  margin: 0 -8px;
-  padding: 8px;
-}
-
-.event-details-label {
-  width: 88px;
-  flex: 0 0 88px;
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-
-.event-details-value {
-  flex: 1;
-  min-width: 0;
-  font-size: 0.95rem;
-  color: var(--text-primary);
-  font-weight: 400;
-}
-
-@media (max-width: 420px) {
-  .event-details-row {
-    align-items: flex-start;
-    gap: 10px;
-    padding: 9px 0;
-  }
-
-  .event-details-label {
-    width: 78px;
-    flex-basis: 78px;
-    padding-top: 3px;
-  }
-}
-
 /* ──────────────────────────────────────────────────
    Mobile shell: bottom tab bar + top bar
    ────────────────────────────────────────────────── */
@@ -486,6 +419,20 @@ h3,
   line-height: 1.25;
 }
 
+/* Allow native date and time widgets to shrink inside narrow dialog grids. */
+.duet-modal :is(form, fieldset, label) { min-width: 0; }
+.duet-modal input:is([type="time"], [type="date"]) {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 16px;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.duet-modal input::-webkit-date-and-time-value { text-align: left; }
+
 .duet-card {
   overflow: hidden;
   border-radius: 23px;
@@ -497,6 +444,14 @@ h3,
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 9px;
+}
+
+.duet-actions.duet-replies {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+
+@media (min-width: 480px) {
+  .duet-actions.duet-replies { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 .duet-action {

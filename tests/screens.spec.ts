@@ -158,4 +158,14 @@ test("capture mobile screens", async ({ page }) => {
   await shoot(page, "16-settings-360");
   await page.setViewportSize({ width: 1280, height: 900 });
   await shoot(page, "17-settings-desktop");
+  if (eventHref) {
+    await page.goto(eventHref);
+    await shoot(page, "18-plan-desktop");
+  }
+  if (ideaHref) {
+    await page.goto(ideaHref);
+    await shoot(page, "19-idea-desktop");
+  }
+  await page.goto(`/spaces/${spaceId}/activity`);
+  await shoot(page, "20-activity-desktop");
 });

@@ -64,7 +64,7 @@ export default async function ActivityPage({ params, searchParams }: PageProps) 
   };
 
   return (
-    <>
+    <div className="mx-auto w-full max-w-2xl text-[#332822]">
       <ActivityFeed
         spaceId={space.id}
         currentUserId={userId}
@@ -96,7 +96,7 @@ export default async function ActivityPage({ params, searchParams }: PageProps) 
           </div>
             {hasNextPage ? (
               <Link
-                className="rounded-full border border-transparent bg-cta px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:shadow-md"
+                className="duet-action min-w-36"
                 href={buildActivityHref(currentPage + 1)}
               >
                 Load more
@@ -108,6 +108,6 @@ export default async function ActivityPage({ params, searchParams }: PageProps) 
             )}
         </div>
       ) : null}
-    </>
+    </div>
   );
 }

@@ -109,7 +109,7 @@ export default function EventEditModal({
       title="Edit event"
     >
       <form
-        className="grid gap-4 md:grid-cols-2"
+        className="grid grid-cols-1 gap-4 md:grid-cols-2"
         onSubmit={(event) => {
           event.preventDefault();
           const formData = new FormData(event.currentTarget);
@@ -219,9 +219,9 @@ export default function EventEditModal({
         ) : (
           <input type="hidden" name="endDate" value="" />
         )}
-        <div className="flex flex-col gap-2 text-sm font-medium text-[var(--text-muted)]">
+        <div className="flex min-w-0 flex-col gap-2 text-sm font-medium text-[var(--text-muted)] md:col-span-2">
           Time (optional)
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2">
             <input
               className="rounded-xl border border-transparent bg-[var(--surface-50)] px-4 py-3 text-base text-[var(--text-primary)] outline-none focus:border-[var(--panel-border)] focus:bg-white"
               name="time"
