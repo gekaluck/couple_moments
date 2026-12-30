@@ -4,7 +4,7 @@ import { z } from "zod";
 import { badRequest, notFound, parseOrBadRequest, requireApiUserId } from "@/lib/api-utils";
 import { getCoupleSpaceForUser } from "@/lib/couple-spaces";
 import { createEventForSpace, listEventsForSpace } from "@/lib/events";
-import { createGoogleCalendarEvent } from "@/lib/integrations/google/events";
+import { announcePlan } from "@/lib/notifications/announce-plan";
 import { parseJsonOrForm } from "@/lib/request";
 import { normalizeTags } from "@/lib/tags";
 
@@ -119,17 +119,8 @@ export async function POST(request: Request, { params }: PageProps) {
       }
     | undefined;
 
-  if (addToGoogle) {
-    const syncResult = await createGoogleCalendarEvent(userId, {
-      id: event.id,
-      title: event.title,
-      description: event.description,
-      dateTimeStart: event.dateTimeStart,
-      dateTimeEnd: event.dateTimeEnd,
-      timeIsSet: event.timeIsSet,
-      placeName: event.placeName,
-      placeAddress: event.placeAddress,
-    });
+  const syncResult = await announcePlan(event, addToGoogle);
+  if (syncResult) {
     googleCalendarSynced = syncResult.success;
     googleSync = {
       attempted: true,

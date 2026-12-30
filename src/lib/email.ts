@@ -10,15 +10,18 @@ export type EmailPayload = {
   subject: string;
   html: string;
   text?: string;
+  headers?: Record<string, string>;
+  idempotencyKey?: string;
 };
 
 export async function sendEmail(
   payload: EmailPayload,
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{ success: boolean; error?: string; retryable?: boolean }> {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.RESEND_FROM_EMAIL ?? "Duet <noreply@duet.app>";
 
   if (!apiKey) {
+    if (payload.idempotencyKey) return { success: false, retryable: true };
     // Development fallback: log to console so the flow can be tested without email config.
     console.log("[email] RESEND_API_KEY not set — email not sent.");
     console.log(`  To:      ${payload.to}`);
@@ -32,8 +35,10 @@ export async function sendEmail(
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
+      signal: AbortSignal.timeout(8000),
       headers: {
         Authorization: `Bearer ${apiKey}`,
+        ...(payload.idempotencyKey ? { "Idempotency-Key": payload.idempotencyKey } : {}),
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
@@ -42,18 +47,19 @@ export async function sendEmail(
         subject: payload.subject,
         html: payload.html,
         text: payload.text,
+        headers: payload.headers,
       }),
     });
 
     if (!res.ok) {
-      const body = await res.text();
-      console.error("[email] Resend error:", res.status, body);
-      return { success: false, error: "Email delivery failed." };
+      console.error("[email] Resend request failed", res.status);
+      const retryable = [408, 409, 429].includes(res.status) || res.status >= 500;
+      return { success: false, retryable, error: "Email delivery failed." };
     }
 
     return { success: true };
-  } catch (err) {
-    console.error("[email] Unexpected error:", err);
-    return { success: false, error: "Email delivery failed." };
+  } catch {
+    console.error("[email] Resend unavailable");
+    return { success: false, retryable: true, error: "Email delivery failed." };
   }
 }

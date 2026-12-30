@@ -1,3 +1,4 @@
+import nextServer from "next/server";
 import { expect, test, type Page } from "playwright/test";
 import { makeUser, registerUser, registerWithSpace } from "./helpers/auth";
 import { TEST_DATABASE_URL } from "./test-db";
@@ -146,4 +147,146 @@ test("email records respect membership, preferences, deduplication, retries and 
   }
   expect(await deliveries.count({ where: { sourceId } })).toBe(0);
   expect(await prisma.notificationPreference.count({ where: { membershipId: partner.id } })).toBe(0);
+});
+
+test("email links preserve the private destination through login and open preferences", async ({ page }) => {
+  const { spaceId, user } = await registerWithSpace(page, "deep-link");
+  const created = await page.request.post(`/api/couple-spaces/${spaceId}/ideas`, { data: { title: "A day trip" } });
+  const { idea } = await created.json();
+  const path = `/spaces/${spaceId}/ideas/${idea.id}#idea-comments`;
+  await page.context().clearCookies();
+  await page.goto("/open?to=" + encodeURIComponent(path));
+  await expect(page).toHaveURL(/\/login\?redirect=/);
+  await page.fill('input[name="email"]', user.email);
+  await page.fill('input[name="password"]', user.password);
+  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page).toHaveURL(url => url.pathname + url.hash === path);
+  await expect(page.locator("#idea-comments")).toBeVisible();
+  await page.goto("/open?to=" + encodeURIComponent(`/spaces/${spaceId}/settings#notifications`));
+  await expect(page.getByRole("switch", { name: "Email me" })).toBeVisible();
+  expect((await page.request.get("/open?to=//other.invalid")).status()).toBe(400);
+  expect((await page.request.get("/api/notifications/dispatch")).status()).toBe(401);
+});
+
+// In the same spec as the lease tests so two workers never drain one another's queue.
+test("partner actions send once, retry safely, and support logged-out unsubscribe", async ({ page }) => {
+  if (!/test/i.test(new URL(TEST_DATABASE_URL).pathname)) throw new Error("Test database required");
+  process.env.DATABASE_URL = TEST_DATABASE_URL;
+  const { prisma } = await import("../src/lib/prisma");
+  const { createIdeaForSpace, createIdeaComment } = await import("../src/lib/ideas");
+  const { createEventForSpace, updateEvent, deleteEvent, createEventComment, toggleEventReaction } = await import("../src/lib/events");
+  const { notifyPlanCreated } = await import("../src/lib/notifications/notify");
+  const { dispatchPartnerEmails } = await import("../src/lib/notifications/dispatch");
+  const { updatePreference, getPreferences } = await import("../src/lib/notifications/preferences");
+  const { GET, POST } = await import("../src/app/unsubscribe/route");
+  const savedEnv = { ...process.env };
+  const originalAfter = nextServer.after;
+  const callbacks: (() => Promise<unknown> | unknown)[] = [];
+  const original = globalThis.fetch;
+  const member = (name: string) => ({
+    user: { create: { name, email: crypto.randomUUID() + "@example.invalid", passwordHash: "test-only" } },
+  });
+  const space = await prisma.coupleSpace.create({
+    data: { inviteCode: crypto.randomUUID(), memberships: { create: [member("Sam"), member("Alex")] } },
+    include: { memberships: { include: { user: true } } },
+  });
+  const [a, b] = space.memberships;
+  const spaceId = space.id;
+  const deliveries = prisma.notificationDelivery;
+  const mail: { key: string; to: string; html: string; text: string; headers: Record<string, string> }[] = [];
+  let status = 200;
+  try {
+    // Intercept in this test process only. The Next.js web server stays disabled.
+    nextServer.after = task => {
+      if (typeof task === "function") callbacks.push(task);
+    };
+    globalThis.fetch = async (_, init) => {
+      mail.push({ key: new Headers(init?.headers).get("Idempotency-Key"), ...JSON.parse(String(init?.body)) });
+      return new Response(null, { status });
+    };
+    Object.assign(process.env, {
+      PARTNER_EMAILS_ENABLED: "true", VERCEL_ENV: "production", RESEND_API_KEY: crypto.randomUUID(),
+      RESEND_FROM_EMAIL: "no-reply@example.invalid", CRON_SECRET: crypto.randomUUID(),
+      NOTIFICATION_UNSUBSCRIBE_SECRET: crypto.randomUUID(), NEXT_PUBLIC_APP_URL: "https://duet.invalid",
+    });
+    const idea = await createIdeaForSpace(spaceId, a.userId, { title: "Jazz in the park", tags: [], description: "Bring a blanket" });
+    expect(callbacks).toHaveLength(1);
+    expect(mail).toHaveLength(0);
+    await callbacks.shift()!();
+    expect(mail).toHaveLength(1);
+    expect(mail[0].to).toBe(b.user.email);
+    expect(mail[0].text).toContain(encodeURIComponent(`/spaces/${spaceId}/ideas/${idea.id}`));
+    expect(mail[0].html).toContain("Bring a blanket");
+    await page.setViewportSize({ width: 360, height: 760 });
+    await page.setContent(mail[0].html);
+    expect(await page.evaluate(() => document.body.scrollWidth)).toBe(360);
+    if (process.env.CAPTURE_SCREENS) await page.screenshot({ path: ".screenshots/partner-idea.png" });
+    await createIdeaComment(idea.id, b.userId, "Yes");
+    expect((await dispatchPartnerEmails()).sent).toBe(0);
+
+    const event = await createEventForSpace(spaceId, b.userId, {
+      title: idea.title, linkedIdeaId: idea.id, dateTimeStart: new Date(Date.now() + 86400000), tags: [],
+    });
+    await notifyPlanCreated(event, { success: true });
+    await notifyPlanCreated(event, { success: false, code: "TRANSIENT_ERROR" });
+    expect((await dispatchPartnerEmails()).sent).toBe(0);
+    await notifyPlanCreated(event, { success: false, code: "NOT_CONNECTED" });
+    await notifyPlanCreated(event);
+    status = 429;
+    expect((await dispatchPartnerEmails()).retry).toBe(1);
+    expect(mail[1].to).toBe(a.user.email);
+    expect(mail[1].text).toContain(encodeURIComponent("/events/" + event.id));
+    status = 200;
+    await deliveries.update({ where: { id: mail[1].key }, data: { availableAt: new Date(0) } });
+    expect((await dispatchPartnerEmails()).sent).toBe(1);
+    expect(mail[2]).toEqual(mail[1]);
+    await updatePreference(b.userId, spaceId, "comments", true);
+    await createEventComment(event.id, a.userId, "How about Friday?", { timeSuggestion: true });
+    expect((await dispatchPartnerEmails()).sent).toBe(1);
+    expect(mail[3].text).toContain("How about Friday?");
+    expect(mail[3].to).toBe(b.user.email);
+    await createEventComment(event.id, a.userId, "A regular comment");
+    await toggleEventReaction(event.id, a.userId, "✅");
+    expect((await dispatchPartnerEmails()).sent).toBe(2);
+    await updateEvent(event.id, b.userId, { title: event.title });
+    expect((await dispatchPartnerEmails()).sent).toBe(0);
+    await updateEvent(event.id, b.userId, { title: "First edit" });
+    await updateEvent(event.id, b.userId, { title: "Second edit" });
+    expect(await dispatchPartnerEmails()).toMatchObject({ sent: 1, skipped: 1 });
+    expect(mail.at(-1)?.text).toContain("Second edit");
+    await deleteEvent(event.id, b.userId);
+    expect((await dispatchPartnerEmails()).sent).toBe(1);
+    expect(mail.at(-1)?.text).toContain(encodeURIComponent("/spaces/" + spaceId + "/calendar"));
+
+    const url = mail[0].headers["List-Unsubscribe"].slice(1, -1);
+    const post = (link: string, body: string) => POST(new Request(link, { method: "POST", body: new URLSearchParams(body) }));
+    const confirmation = GET(new Request(url));
+    expect(confirmation.status).toBe(200);
+    await page.setContent(await confirmation.text());
+    await expect(page.getByRole("button", { name: "Unsubscribe" })).toBeVisible();
+    if (process.env.CAPTURE_SCREENS) await page.screenshot({ path: ".screenshots/partner-unsubscribe.png" });
+    expect((await post(url + "x", "confirm=yes")).status).toBe(400);
+    expect((await post(url, "other=yes")).status).toBe(400);
+    expect((await getPreferences(b.userId, spaceId)).emailEnabled).toBe(true);
+    await createIdeaForSpace(spaceId, a.userId, { title: "Pending", tags: [] });
+    expect((await post(url, "List-Unsubscribe=One-Click")).status).toBe(200);
+    expect(await getPreferences(b.userId, spaceId)).toMatchObject({ emailEnabled: false, comments: true });
+    expect((await post(url, "confirm=yes")).status).toBe(200);
+    expect((await getPreferences(a.userId, spaceId)).emailEnabled).toBe(true);
+    expect((await dispatchPartnerEmails()).sent).toBe(0);
+    expect(await deliveries.count({ where: { membershipId: b.id, status: "SKIPPED" } })).toBe(1);
+  } finally {
+    nextServer.after = originalAfter;
+    globalThis.fetch = original;
+    process.env = savedEnv;
+    const where = { coupleSpaceId: spaceId };
+    await prisma.reaction.deleteMany({ where: { userId: { in: [a.userId, b.userId] } } });
+    await prisma.note.deleteMany({ where });
+    await prisma.changeLogEntry.deleteMany({ where });
+    await prisma.event.deleteMany({ where });
+    await prisma.idea.deleteMany({ where });
+    await prisma.membership.deleteMany({ where });
+    await prisma.coupleSpace.delete({ where: { id: spaceId } });
+    await prisma.user.deleteMany({ where: { id: { in: [a.userId, b.userId] } } });
+  }
 });

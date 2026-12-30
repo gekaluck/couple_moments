@@ -1,3 +1,4 @@
+import { announcePlan } from "@/lib/notifications/announce-plan";
 import Link from "next/link";
 import type { GoogleSyncStatus } from "@/lib/google-sync";
 import { redirect } from "next/navigation";
@@ -37,7 +38,6 @@ import {
 import { normalizeTags, parseTags } from "@/lib/tags";
 import {
   cancelGoogleCalendarEvent,
-  createGoogleCalendarEvent,
   getGoogleEventDeleteContext,
 } from "@/lib/integrations/google/events";
 import { parseLocalDateTime, parseOffsetMinutes } from "@/lib/date-time";
@@ -176,17 +176,8 @@ export default async function CalendarPage({ params, searchParams }: PageProps) 
     revalidatePath(`/spaces/${spaceIdForActions}/calendar`);
 
     // Sync to Google Calendar if requested
-    if (parsed.addToGoogleCalendar) {
-      const syncResult = await createGoogleCalendarEvent(currentUserId, {
-        id: event.id,
-        title: event.title,
-        description: event.description,
-        dateTimeStart: event.dateTimeStart,
-        dateTimeEnd: event.dateTimeEnd,
-        timeIsSet: event.timeIsSet,
-        placeName: event.placeName,
-        placeAddress: event.placeAddress,
-      });
+    const syncResult = await announcePlan(event, parsed.addToGoogleCalendar);
+    if (syncResult) {
       return {
         googleSync: {
           attempted: true,
@@ -349,17 +340,8 @@ export default async function CalendarPage({ params, searchParams }: PageProps) 
     });
 
     // Sync to Google Calendar if requested
-    if (addToGoogleCalendar) {
-      const syncResult = await createGoogleCalendarEvent(currentUserId, {
-        id: event.id,
-        title: event.title,
-        description: event.description,
-        dateTimeStart: event.dateTimeStart,
-        dateTimeEnd: event.dateTimeEnd,
-        timeIsSet: event.timeIsSet,
-        placeName: event.placeName,
-        placeAddress: event.placeAddress,
-      });
+    const syncResult = await announcePlan(event, addToGoogleCalendar);
+    if (syncResult) {
       return {
         googleSync: {
           attempted: true,

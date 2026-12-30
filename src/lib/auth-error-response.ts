@@ -18,7 +18,7 @@ export function normalizeAuthRedirectPath(value: unknown): string | null {
     return null;
   }
   const trimmed = value.trim();
-  if (!trimmed.startsWith("/") || trimmed.startsWith("//")) {
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("\\") || /[\r\n\t]/.test(trimmed)) {
     return null;
   }
   return trimmed;

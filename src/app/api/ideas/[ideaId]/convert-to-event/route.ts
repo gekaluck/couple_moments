@@ -1,3 +1,4 @@
+import { notifyPlanCreated } from "@/lib/notifications/notify";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -71,5 +72,6 @@ export async function POST(request: Request, { params }: PageProps) {
     status: "PLANNED",
   });
 
+  await notifyPlanCreated(event);
   return NextResponse.json({ event });
 }

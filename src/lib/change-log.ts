@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/prisma";
+import { prisma } from "./prisma";
 
 export type ChangeLogInput = {
   coupleSpaceId?: string;

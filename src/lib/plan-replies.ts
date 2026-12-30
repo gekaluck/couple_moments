@@ -40,7 +40,7 @@ export async function suggestTime(planId: string, date: string, time: string) {
   const day = proposed.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
   const label = formatEventTime(proposed, calendarTimeFormat, "UTC");
   const body = `How about ${day} at ${label} (${calendarTimeZone})?`;
-  const saved = await createEventComment(planId, author, body);
+  const saved = await createEventComment(planId, author, body, { timeSuggestion: true });
   if (!saved) throw new Error("Could not post suggestion");
   refresh(planId, spaceId);
   return body;
