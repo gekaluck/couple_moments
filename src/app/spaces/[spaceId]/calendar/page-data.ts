@@ -85,7 +85,7 @@ export async function loadCalendarPageData(params: {
       listIdeasForSpace({ spaceId, status: "NEW" }),
       listEventsForSpace({
         spaceId,
-        from: actualToday,
+        referenceDate: actualToday,
         timeframe: "upcoming",
         includePhotos: true,
       }),
@@ -151,10 +151,11 @@ function addItemForDateKey<T>(map: Map<string, T[]>, key: string, item: T) {
 export function buildEventsByDay(events: CalendarEvents, timeZone: string) {
   const eventsByDay = new Map<string, CalendarEvents>();
   for (const event of events) {
-    let key = dateKeyInTimeZone(event.dateTimeStart, timeZone);
+    const zone = event.timeIsSet ? timeZone : event.timeZone;
+    let key = dateKeyInTimeZone(event.dateTimeStart, zone);
     const endKey = dateKeyInTimeZone(
       event.dateTimeEnd ?? event.dateTimeStart,
-      timeZone,
+      zone,
     );
 
     while (key <= endKey) {
@@ -187,7 +188,8 @@ export function buildBlocksByDay(blocks: CalendarBlocks, timeZone: string) {
 
   for (const block of blocks.external) {
     let key = dateKeyInTimeZone(block.startAt, timeZone);
-    const endKey = dateKeyInTimeZone(block.endAt, timeZone);
+    // Google free/busy intervals end exclusively, including at midnight.
+    const endKey = dateKeyInTimeZone(new Date(block.endAt.getTime() - 1), timeZone);
     while (key <= endKey) {
       addItemForDateKey(blocksByDay, key, {
         id: block.id,

@@ -1,119 +1,85 @@
-/**
- * iCal (.ics) generation for calendar export
- * See: https://icalendar.org/iCalendar-RFC-5545/
- */
+import { dateKeyInTimeZone, shiftDateKey } from "./calendar";
 
-type ICalEvent = {
-  id: string;
-  title: string;
-  description: string | null;
+export type Schedule = {
   dateTimeStart: Date;
   dateTimeEnd: Date | null;
   timeIsSet: boolean;
+  timeZone: string;
+};
+
+type ICalEvent = Schedule & {
+  id: string;
+  icsSequence: number;
+  title: string;
+  description: string | null;
   placeName: string | null;
   placeAddress: string | null;
 };
 
-function formatICalDate(date: Date, allDay: boolean): string {
-  if (allDay) {
-    // All-day events use YYYYMMDD format
-    const year = date.getFullYear();
-    const month = `${date.getMonth() + 1}`.padStart(2, "0");
-    const day = `${date.getDate()}`.padStart(2, "0");
-    return `${year}${month}${day}`;
-  }
-  // Timed events use YYYYMMDDTHHMMSS format (local time)
-  const year = date.getFullYear();
-  const month = `${date.getMonth() + 1}`.padStart(2, "0");
-  const day = `${date.getDate()}`.padStart(2, "0");
-  const hours = `${date.getHours()}`.padStart(2, "0");
-  const minutes = `${date.getMinutes()}`.padStart(2, "0");
-  const seconds = `${date.getSeconds()}`.padStart(2, "0");
-  return `${year}${month}${day}T${hours}${minutes}${seconds}`;
+export function utcStamp(date: Date) {
+  return date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
 }
 
-function escapeICalText(text: string): string {
-  // Escape special characters in iCal text values
-  return text
-    .replace(/\\/g, "\\\\")
-    .replace(/;/g, "\\;")
-    .replace(/,/g, "\\,")
-    .replace(/\n/g, "\\n");
+export function allDayDates(schedule: Schedule) {
+  const start = dateKeyInTimeZone(schedule.dateTimeStart, schedule.timeZone);
+  const last = dateKeyInTimeZone(schedule.dateTimeEnd ?? schedule.dateTimeStart, schedule.timeZone);
+  // Duet includes the last day. Calendar consumers expect the first excluded day.
+  return { start, end: shiftDateKey(last, 1) };
 }
 
-function foldLine(line: string): string {
-  // iCal lines must be max 75 characters, folded with CRLF + space
-  const maxLength = 75;
-  if (line.length <= maxLength) {
-    return line;
-  }
-  const lines: string[] = [];
-  let remaining = line;
-  let isFirst = true;
-  while (remaining.length > 0) {
-    const chunkLength = isFirst ? maxLength : maxLength - 1;
-    const chunk = remaining.slice(0, chunkLength);
-    remaining = remaining.slice(chunkLength);
-    lines.push(isFirst ? chunk : ` ${chunk}`);
-    isFirst = false;
-  }
-  return lines.join("\r\n");
+export function endInstant(schedule: Schedule) {
+  return schedule.dateTimeEnd && schedule.dateTimeEnd > schedule.dateTimeStart
+    ? schedule.dateTimeEnd : new Date(schedule.dateTimeStart.getTime() + 2 * 3600_000);
 }
 
-export function generateICalendar(
-  events: ICalEvent[],
-  calendarName: string,
-): string {
-  const lines: string[] = [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "PRODID:-//Duet//EN",
-    `X-WR-CALNAME:${escapeICalText(calendarName)}`,
-    "CALSCALE:GREGORIAN",
-    "METHOD:PUBLISH",
+export function scheduleLines(schedule: Schedule) {
+  if (!schedule.timeIsSet) {
+    const dates = allDayDates(schedule);
+    return ["DTSTART;VALUE=DATE:" + dates.start.replaceAll("-", ""),
+      "DTEND;VALUE=DATE:" + dates.end.replaceAll("-", "")];
+  }
+  // One-off events have precise instants, including the repeated hour at DST fall-back.
+  return ["DTSTART:" + utcStamp(schedule.dateTimeStart), "DTEND:" + utcStamp(endInstant(schedule))];
+}
+
+export function escapeICalText(text: string) {
+  return text.replaceAll("\\", "\\\\").replaceAll(";", "\\;").replaceAll(",", "\\,")
+    .replace(/\r\n?|\n/g, "\\n");
+}
+
+// RFC 5545 counts UTF-8 octets, including the leading continuation space.
+export function foldLine(line: string) {
+  let result = "";
+  let bytes = 0;
+  for (const point of line) {
+    const size = Buffer.byteLength(point);
+    if (bytes + size > 75) {
+      result += "\r\n ";
+      bytes = 1;
+    }
+    result += point;
+    bytes += size;
+  }
+  return result;
+}
+
+export function calendarFile(lines: string[]) {
+  return lines.map(foldLine).join("\r\n") + "\r\n";
+}
+
+export function generateICalendar(events: ICalEvent[], calendarName: string): string {
+  const lines = [
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Duet//EN",
+    "X-WR-CALNAME:" + escapeICalText(calendarName), "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
   ];
-
+  const stamp = utcStamp(new Date());
   for (const event of events) {
-    const allDay = !event.timeIsSet;
-    const dtStart = formatICalDate(event.dateTimeStart, allDay);
-    const dtEnd = event.dateTimeEnd
-      ? formatICalDate(event.dateTimeEnd, allDay)
-      : formatICalDate(
-          new Date(event.dateTimeStart.getTime() + 2 * 60 * 60 * 1000), // Default 2 hours
-          allDay,
-        );
-
-    const location = [event.placeName, event.placeAddress]
-      .filter(Boolean)
-      .join(", ");
-
-    lines.push("BEGIN:VEVENT");
-    lines.push(`UID:${event.id}@duet.app`);
-    lines.push(`DTSTAMP:${formatICalDate(new Date(), false)}`);
-
-    if (allDay) {
-      lines.push(`DTSTART;VALUE=DATE:${dtStart}`);
-      lines.push(`DTEND;VALUE=DATE:${dtEnd}`);
-    } else {
-      lines.push(`DTSTART:${dtStart}`);
-      lines.push(`DTEND:${dtEnd}`);
-    }
-
-    lines.push(foldLine(`SUMMARY:${escapeICalText(event.title)}`));
-
-    if (event.description) {
-      lines.push(foldLine(`DESCRIPTION:${escapeICalText(event.description)}`));
-    }
-
-    if (location) {
-      lines.push(foldLine(`LOCATION:${escapeICalText(location)}`));
-    }
-
+    const location = [event.placeName, event.placeAddress].filter(Boolean).join(", ");
+    lines.push("BEGIN:VEVENT", "UID:" + event.id + "@duet.app", "DTSTAMP:" + stamp,
+      "SEQUENCE:" + event.icsSequence, ...scheduleLines(event), "SUMMARY:" + escapeICalText(event.title));
+    if (event.description) lines.push("DESCRIPTION:" + escapeICalText(event.description));
+    if (location) lines.push("LOCATION:" + escapeICalText(location));
     lines.push("END:VEVENT");
   }
-
-  lines.push("END:VCALENDAR");
-
-  // iCal uses CRLF line endings
-  return lines.join("\r\n");
+  return calendarFile([...lines, "END:VCALENDAR"]);
 }

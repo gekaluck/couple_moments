@@ -38,19 +38,7 @@ export async function GET(
     const safeName = sanitizeForHeader(rawName) || "couple-moments";
     
     const calendarName = safeName;
-    const ical = generateICalendar(
-      events.map((event) => ({
-        id: event.id,
-        title: event.title,
-        description: event.description,
-        dateTimeStart: event.dateTimeStart,
-        dateTimeEnd: event.dateTimeEnd,
-        timeIsSet: event.timeIsSet,
-        placeName: event.placeName,
-        placeAddress: event.placeAddress,
-      })),
-      calendarName,
-    );
+    const ical = generateICalendar(events, calendarName);
 
     const filename = `${calendarName.toLowerCase().replace(/\s+/g, "-")}-calendar.ics`;
 

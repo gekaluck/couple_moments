@@ -111,6 +111,14 @@ Use the existing Resend integration and durable queue for partner updates. Keep 
 
 Let Google handle linked plan changes and cancellations. Send Duet creation mail when Google was skipped or could not start because there is no account or primary calendar. Suppress it after success or uncertain sync results to avoid duplicate invitations. A partner’s own calendar connection is irrelevant. Until calendar time zones and cancellation payloads are handled, show plan times in Duet and link cancellation notices to Home.
 
+## 2026-12-30 - One calendar zone per space
+
+A shared space defines what a time entered by either partner means, even when their devices are in different zones. Changing the zone preserves existing instants and all-day dates. Use Temporal on the server to reject skipped wall times. Repeated times default to the first occurrence and an unchanged edit keeps the original instant.
+
+Use one [Resend attachment](https://resend.com/docs/api-reference/emails/send-email) on the partner email. Stable event IDs, increasing sequences and a consistent sender let calendar clients match [updates and cancellations](https://datatracker.ietf.org/doc/html/rfc5546#section-3.2.5). Use UTC for timed, non-recurring invitations to disambiguate repeated hours. Keep the last schedule and sequence only while cancellation delivery is pending. No calendar replies are ingested.
+
+Let Google manage linked invitations. Reuse a [client-generated Google event ID](https://developers.google.com/workspace/calendar/api/guides/create-events) across retries of the same insert. Preserve existing attendee responses on edits.
+
 ## Links
 - READ_THIS_FIRST.md
 - docs/00_current/ARCHITECTURE.md

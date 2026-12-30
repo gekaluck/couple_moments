@@ -11,6 +11,7 @@ export type EmailPayload = {
   html: string;
   text?: string;
   headers?: Record<string, string>;
+  attachments?: { filename: string; content_type: string; content: string }[];
   idempotencyKey?: string;
 };
 
@@ -48,6 +49,7 @@ export async function sendEmail(
         html: payload.html,
         text: payload.text,
         headers: payload.headers,
+        attachments: payload.attachments,
       }),
     });
 

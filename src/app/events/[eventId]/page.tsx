@@ -27,7 +27,8 @@ import { parseTags } from "@/lib/tags";
 import { sanitizeHttpUrl } from "@/lib/parsers";
 import { DetailCover, PlaceDetails, StoryDescription } from "@/components/mobile/DetailStory";
 import PlanReplies from "@/components/mobile/PlanReplies";
-import { dateKeyInTimeZone, resolveCalendarTimeZone, resolveCalendarTimeFormat } from "@/lib/calendar";
+import { isUpcoming } from "@/lib/ics-invite";
+import { dateKeyInTimeZone, resolveCalendarTimeFormat } from "@/lib/calendar";
 import { parseEventFormData } from "@/lib/event-form";
 
 import { loadEventBaseData, loadEventDetailData } from "./page-data";
@@ -127,19 +128,6 @@ type EventActionResult = {
   googleSync?: GoogleSyncStatus;
 };
 
-function isSameCalendarDay(left: Date, right: Date) {
-  return (
-    left.getFullYear() === right.getFullYear() &&
-    left.getMonth() === right.getMonth() &&
-    left.getDate() === right.getDate()
-  );
-}
-
-function isEventInPast(event: { dateTimeStart: Date; dateTimeEnd: Date | null }) {
-  const end = event.dateTimeEnd ?? event.dateTimeStart;
-  return end < new Date();
-}
-
 export default async function EventPage({ params, searchParams }: PageProps) {
   const cookieStore = await cookies();
   const calendarTimeFormat = resolveCalendarTimeFormat(
@@ -174,6 +162,9 @@ export default async function EventPage({ params, searchParams }: PageProps) {
       createdByUserId: event.createdByUserId,
     });
   // Store event ID for use in server actions (avoids TypeScript narrowing issues)
+  const timeZone = event.coupleSpace.timeZone;
+  const dateZone = event.timeIsSet ? timeZone : event.timeZone;
+  const original = { dateTimeStart: event.dateTimeStart, dateTimeEnd: event.dateTimeEnd };
   const eventIdForActions = event.id;
   const spaceIdForActions = event.coupleSpaceId;
   const isFromActivity = search.from === "activity";
@@ -192,9 +183,10 @@ export default async function EventPage({ params, searchParams }: PageProps) {
   async function handleUpdate(formData: FormData): Promise<EventActionResult | void> {
     "use server";
     const currentUserId = await requireUserId();
-    const parsed = parseEventFormData(formData);
+    const parsed = parseEventFormData(formData, timeZone, original);
 
     const event = await updateEvent(eventIdForActions, currentUserId, {
+      expectedTimeZone: timeZone,
       title: parsed.title,
       description: parsed.description,
       dateTimeStart: parsed.dateTimeStart,
@@ -211,16 +203,7 @@ export default async function EventPage({ params, searchParams }: PageProps) {
       placeLng: parsed.placeLng,
       placeUrl: parsed.placeUrl,
     });
-    const googleSyncResult = await updateGoogleCalendarEvent(event.id, {
-      id: event.id,
-      title: event.title,
-      description: event.description,
-      dateTimeStart: event.dateTimeStart,
-      dateTimeEnd: event.dateTimeEnd,
-      timeIsSet: event.timeIsSet,
-      placeName: event.placeName,
-      placeAddress: event.placeAddress,
-    });
+    const googleSyncResult = await updateGoogleCalendarEvent(event.id, event);
 
     revalidatePath(`/events/${eventIdForActions}`);
     revalidatePath(`/spaces/${spaceIdForActions}/calendar`);
@@ -395,10 +378,9 @@ export default async function EventPage({ params, searchParams }: PageProps) {
 
   const tags = parseTags(event.tags);
   const tagsValue = tags.join(", ");
-  const isPast = isEventInPast(event);
+  const isPast = !isUpcoming(event);
   const reactions = await listEventReactions(event.id);
   const organizer = event.createdByUserId === userId;
-  const timeZone = resolveCalendarTimeZone(cookieStore.get("cm_time_zone")?.value);
   const confirmations = reactions.filter(r => r.emoji === "✅" && r.userId !== event.createdByUserId);
   const confirmedBy = confirmations.map(r => memberVisuals[r.userId]?.displayName ?? "Partner");
 
@@ -430,7 +412,7 @@ export default async function EventPage({ params, searchParams }: PageProps) {
     ? (event.placePhotoUrls as string[])
     : null;
   const spansMultipleDays = Boolean(
-    event.dateTimeEnd && !isSameCalendarDay(event.dateTimeStart, event.dateTimeEnd),
+    event.dateTimeEnd && dateKeyInTimeZone(event.dateTimeStart, dateZone) !== dateKeyInTimeZone(event.dateTimeEnd, dateZone),
   );
   const staticMapUrl =
     mapsKey && event.placeLat && event.placeLng
@@ -440,7 +422,7 @@ export default async function EventPage({ params, searchParams }: PageProps) {
     event.timeIsSet ? (
       <>
         <LocalTime
-          options={{ hour: "numeric", minute: "2-digit" }}
+          options={{ timeZone, hour: "numeric", minute: "2-digit" }}
           timeFormat={calendarTimeFormat}
           value={event.dateTimeStart}
         />
@@ -448,7 +430,7 @@ export default async function EventPage({ params, searchParams }: PageProps) {
           <>
             <span> - </span>
             <LocalTime
-              options={{ hour: "numeric", minute: "2-digit" }}
+              options={{ timeZone, hour: "numeric", minute: "2-digit" }}
               timeFormat={calendarTimeFormat}
               value={event.dateTimeEnd}
             />
@@ -461,11 +443,13 @@ export default async function EventPage({ params, searchParams }: PageProps) {
 
   const renderEventDateSummary = () => {
     const compactOptions = {
+      timeZone: dateZone,
       month: "short",
       day: "numeric",
       year: "numeric",
     } as const;
     const fullOptions = {
+      timeZone: dateZone,
       weekday: "short",
       month: "long",
       day: "numeric",
@@ -731,6 +715,8 @@ export default async function EventPage({ params, searchParams }: PageProps) {
         />
       </main>
       <EventEditModal
+        timeZone={timeZone}
+        dateZone={dateZone}
         isOpen={isEditing}
         onCloseHref={`/events/${event.id}`}
         onSubmit={handleUpdate}

@@ -1,3 +1,4 @@
+import { cancellationFor, isUpcoming } from "./ics-invite";
 import { notifyPartner } from "./notifications/notify";
 import type { LookupAddress } from "node:dns";
 import { lookup } from "node:dns/promises";
@@ -27,6 +28,8 @@ type EventInput = {
   dateTimeStart: Date;
   dateTimeEnd?: Date | null;
   timeIsSet?: boolean;
+  expectedTimeZone?: string;
+  addToGoogleCalendar?: boolean;
   tags: string[];
   linkedIdeaId?: string | null;
   placeId?: string | null;
@@ -69,27 +72,22 @@ export async function listEventsForSpace(params: {
     });
   }
 
-  if (timeframe === "past") {
+  if (timeframe === "past" || timeframe === "upcoming") {
+    // The UTC day can differ from the event's local calendar day. Narrow
+    // candidates in SQL, then check the date-only boundary in its saved zone.
+    const upcoming = timeframe === "upcoming";
+    const edge = new Date(now.getTime() + (upcoming ? -2 : 2) * 86400000);
+    const instantRange = upcoming ? { gte: now } : { lt: now };
+    const dayRange = upcoming ? { gte: edge } : { lt: edge };
     filters.push({
-      OR: [
-        { dateTimeEnd: { lt: now } },
-        { dateTimeEnd: null, dateTimeStart: { lt: now } },
-      ],
+      OR: [true, false].map(timeIsSet => {
+        const range = timeIsSet ? instantRange : dayRange;
+        return { timeIsSet, OR: [{ dateTimeEnd: range }, { dateTimeEnd: null, dateTimeStart: range }] };
+      }),
     });
   }
 
-  if (timeframe === "upcoming") {
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    filters.push({
-      OR: [
-        { dateTimeEnd: { gte: now } },
-        { dateTimeEnd: null, dateTimeStart: { gte: now } },
-        { timeIsSet: false, dateTimeStart: { gte: startOfToday } },
-      ],
-    });
-  }
-
-  return prisma.event.findMany({
+  const rows = await prisma.event.findMany({
     where: {
       AND: filters,
     },
@@ -110,10 +108,15 @@ export async function listEventsForSpace(params: {
       dateTimeStart: "asc",
     },
   });
+  if (timeframe === "past" || timeframe === "upcoming") {
+    return rows.filter(event => isUpcoming(event, now) === (timeframe === "upcoming"));
+  }
+  return rows;
 }
 
 export async function getEventForUser(eventId: string, userId: string) {
   return prisma.event.findFirst({
+    include: { coupleSpace: { select: { timeZone: true } } },
     where: {
       id: eventId,
       coupleSpace: {
@@ -136,19 +139,23 @@ export async function createEventForSpace(
     throw new Error("End date cannot be before the start date.");
   }
 
+  const timeZone = space.timeZone;
+  if (input.expectedTimeZone && input.expectedTimeZone !== timeZone) {
+    throw new Error("The space time zone changed. Refresh and try again.");
+  }
+  const schedule = {
+    dateTimeStart: input.dateTimeStart, dateTimeEnd: input.dateTimeEnd ?? null,
+    timeIsSet: input.timeIsSet ?? true, timeZone,
+  };
   const event = await prisma.event.create({
     data: {
       coupleSpaceId: spaceId,
       createdByUserId: userId,
       title: input.title.trim(),
       description: input.description?.trim() || null,
-      type:
-        (input.dateTimeEnd ?? input.dateTimeStart) < new Date()
-          ? "MEMORY"
-          : "PLANNED",
-      dateTimeStart: input.dateTimeStart,
-      dateTimeEnd: input.dateTimeEnd || null,
-      timeIsSet: input.timeIsSet ?? true,
+      type: isUpcoming(schedule) ? "PLANNED" : "MEMORY",
+      ...schedule,
+      googleInvitation: input.addToGoogleCalendar ?? false,
       tags: serializeTags(input.tags),
       originIdeaId: input.linkedIdeaId ?? null,
       placeId: input.placeId ?? null,
@@ -219,6 +226,7 @@ export async function updateEvent(
   eventId: string,
   userId: string,
   updates: Partial<{
+    expectedTimeZone: string;
     title: string;
     description: string | null;
     dateTimeStart: Date;
@@ -237,6 +245,7 @@ export async function updateEvent(
   }>,
 ) {
   const existing = await prisma.event.findFirst({
+    include: { coupleSpace: { select: { timeZone: true } } },
     where: {
       id: eventId,
       coupleSpace: { memberships: { some: { userId } } },
@@ -244,6 +253,10 @@ export async function updateEvent(
   });
   if (!existing) throw new Error("Event not found");
 
+  const spaceZone = existing.coupleSpace.timeZone;
+  if (updates.expectedTimeZone && updates.expectedTimeZone !== spaceZone) {
+    throw new Error("The space time zone changed. Refresh and try again.");
+  }
   const resolvedStart = updates.dateTimeStart ?? existing.dateTimeStart;
   const resolvedEnd =
     updates.dateTimeEnd === undefined ? existing.dateTimeEnd : updates.dateTimeEnd;
@@ -270,12 +283,13 @@ export async function updateEvent(
   }
   if (
     updates.dateTimeStart !== undefined ||
-    updates.dateTimeEnd !== undefined
+    updates.dateTimeEnd !== undefined || updates.timeIsSet !== undefined
   ) {
-    data.type =
-      (resolvedEnd ?? resolvedStart) < new Date()
-        ? "MEMORY"
-        : "PLANNED";
+    data.timeZone = spaceZone;
+    data.type = isUpcoming({
+      dateTimeStart: resolvedStart, dateTimeEnd: resolvedEnd,
+      timeZone: spaceZone, timeIsSet: updates.timeIsSet ?? existing.timeIsSet,
+    }) ? "PLANNED" : "MEMORY";
   }
   if (updates.tags !== undefined) {
     data.tags = serializeTags(updates.tags);
@@ -308,6 +322,13 @@ export async function updateEvent(
     data.placePhotoUrls = updates.placePhotoUrls ?? null;
   }
 
+  const calendarChanged = resolvedStart.getTime() !== existing.dateTimeStart.getTime() ||
+    resolvedEnd?.getTime() !== existing.dateTimeEnd?.getTime() ||
+    (["title", "timeIsSet", "placeId", "placeName", "placeAddress"] as const)
+      .some(key => key in data && data[key] !== existing[key]);
+  const changed = calendarChanged || ("description" in data && data.description !== existing.description);
+  if (calendarChanged) data.icsSequence = { increment: 1 };
+
   const event = await prisma.event.update({
     where: { id: eventId },
     data,
@@ -324,13 +345,10 @@ export async function updateEvent(
   });
 
   const { externalEventLink, ...saved } = event;
-  const changed = existing.title !== saved.title || existing.description !== saved.description ||
-    existing.dateTimeStart.getTime() !== saved.dateTimeStart.getTime() ||
-    existing.dateTimeEnd?.getTime() !== saved.dateTimeEnd?.getTime() ||
-    existing.timeIsSet !== saved.timeIsSet || existing.placeName !== saved.placeName ||
-    existing.placeAddress !== saved.placeAddress;
-  if (changed && !externalEventLink && saved.type === "PLANNED" && saved.dateTimeStart >= new Date()) {
-    await notifyPartner("PLAN_UPDATED", saved.coupleSpaceId, userId, saved.id, saved.updatedAt.toISOString());
+  if (changed && !externalEventLink && !saved.googleInvitation && saved.type === "PLANNED" && isUpcoming(saved)) {
+    // Description-only changes keep the existing email without resending a calendar request.
+    const revision = calendarChanged ? "ics:" + saved.icsSequence : saved.updatedAt.toISOString();
+    await notifyPartner("PLAN_UPDATED", saved.coupleSpaceId, userId, saved.id, revision);
   }
   return saved;
 }
@@ -401,8 +419,8 @@ export async function deleteEvent(eventId: string, userId: string) {
     changeType: "DELETE",
     summary: "Event deleted.",
   });
-  if (!existing.externalEventLink && event.type === "PLANNED" && event.dateTimeStart >= new Date()) {
-    await notifyPartner("PLAN_CANCELLED", event.coupleSpaceId, userId, event.id, deletion.id);
+  if (!existing.externalEventLink && !event.googleInvitation && event.type === "PLANNED" && isUpcoming(event)) {
+    await notifyPartner("PLAN_CANCELLED", event.coupleSpaceId, userId, event.id, deletion.id, cancellationFor(event));
   }
 
   return event;

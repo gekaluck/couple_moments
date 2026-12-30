@@ -10,11 +10,8 @@ import Modal from "@/components/Modal";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import PlaceSearch, { PlaceSelection } from "@/components/places/PlaceSearch";
 import TagInput from "@/components/ui/TagInput";
-import {
-  formatDateInputValue,
-  formatTimeInputValue,
-  getOffsetMinutesForLocalDateTime,
-} from "@/lib/date-time";
+import { dateKeyInTimeZone } from "@/lib/calendar";
+import { formatTimeInputValue } from "@/lib/date-time";
 
 type EventEditModalProps = {
   isOpen: boolean;
@@ -33,6 +30,8 @@ type EventEditModalProps = {
   >;
   mapsApiKey?: string;
   title: string;
+  timeZone: string;
+  dateZone: string;
   dateTimeStartIso: string;
   dateTimeEndIso?: string | null;
   timeIsSet: boolean;
@@ -57,6 +56,8 @@ export default function EventEditModal({
   mapsApiKey,
   title,
   dateTimeStartIso,
+  timeZone,
+  dateZone,
   dateTimeEndIso,
   timeIsSet,
   tagsValue,
@@ -77,10 +78,10 @@ export default function EventEditModal({
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const startDate = new Date(dateTimeStartIso);
   const endDate = dateTimeEndIso ? new Date(dateTimeEndIso) : null;
-  const startDateValue = formatDateInputValue(startDate);
-  const endDateValue = endDate ? formatDateInputValue(endDate) : "";
-  const startTimeValue = timeIsSet ? formatTimeInputValue(startDate) : "";
-  const endTimeValue = timeIsSet && endDate ? formatTimeInputValue(endDate) : "";
+  const startDateValue = dateKeyInTimeZone(startDate, dateZone);
+  const endDateValue = endDate ? dateKeyInTimeZone(endDate, dateZone) : "";
+  const startTimeValue = timeIsSet ? formatTimeInputValue(startDate, timeZone) : "";
+  const endTimeValue = timeIsSet && endDate ? formatTimeInputValue(endDate, timeZone) : "";
   const [eventDate, setEventDate] = useState(startDateValue);
   const [eventEndDate, setEventEndDate] = useState(endDateValue || startDateValue);
   const [isMultiDay, setIsMultiDay] = useState(
@@ -120,20 +121,6 @@ export default function EventEditModal({
           const startDateTime = new Date(`${startDate}T${rawTime || "12:00"}`);
           const hasMultiDayRange = Boolean(endDate && endDate !== startDate);
           const effectiveEndDate = hasMultiDayRange ? endDate : startDate;
-          const startOffsetMinutes = getOffsetMinutesForLocalDateTime(
-            startDate,
-            rawTime || "12:00",
-          );
-          const endOffsetMinutes = getOffsetMinutesForLocalDateTime(
-            effectiveEndDate,
-            rawTimeEnd || rawTime || "12:00",
-          );
-          if (startOffsetMinutes !== null) {
-            formData.set("timeZoneOffsetStart", startOffsetMinutes.toString());
-          }
-          if (endOffsetMinutes !== null) {
-            formData.set("timeZoneOffsetEnd", endOffsetMinutes.toString());
-          }
           const endDateTime =
             rawTimeEnd || hasMultiDayRange
               ? new Date(
@@ -220,7 +207,7 @@ export default function EventEditModal({
           <input type="hidden" name="endDate" value="" />
         )}
         <div className="flex min-w-0 flex-col gap-2 text-sm font-medium text-[var(--text-muted)] md:col-span-2">
-          Time (optional)
+          Time (optional) · {timeZone.replaceAll("_", " ")}
           <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2">
             <input
               className="rounded-xl border border-transparent bg-[var(--surface-50)] px-4 py-3 text-base text-[var(--text-primary)] outline-none focus:border-[var(--panel-border)] focus:bg-white"

@@ -10,7 +10,8 @@ import PlaceHiddenInputs from "@/components/places/PlaceHiddenInputs";
 import PlaceSearch, { PlaceSelection } from "@/components/places/PlaceSearch";
 import TagInput from "@/components/ui/TagInput";
 import Button from "@/components/ui/Button";
-import { getOffsetMinutesForLocalDateTime } from "@/lib/date-time";
+import { useSpaceTimeZone } from "@/components/time/SpaceTimeZone";
+import { dateKeyInTimeZone } from "@/lib/calendar";
 
 type PrefillData = {
   title: string;
@@ -42,14 +43,6 @@ type CalendarAddControlsProps = {
   mapsApiKey?: string;
 };
 
-function getTodayDateString() {
-  const today = new Date();
-  const year = today.getFullYear();
-  const month = String(today.getMonth() + 1).padStart(2, "0");
-  const day = String(today.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
 export default function CalendarAddControls({
   onCreateEvent,
   onCreateBlock,
@@ -68,7 +61,8 @@ export default function CalendarAddControls({
   );
   const [eventEndDate, setEventEndDate] = useState<string>("");
   const [isMultiDayEvent, setIsMultiDayEvent] = useState(false);
-  const todayStr = getTodayDateString();
+  const timeZone = useSpaceTimeZone();
+  const todayStr = dateKeyInTimeZone(new Date(), timeZone);
   const [errors, setErrors] = useState<{
     eventTitle?: string;
     eventDate?: string;
@@ -178,20 +172,6 @@ export default function CalendarAddControls({
             const startDateTime = new Date(`${date}T${rawTime || "12:00"}`);
             const hasMultiDayRange = Boolean(endDate && endDate !== date);
             const effectiveEndDate = hasMultiDayRange ? endDate : date;
-            const startOffsetMinutes = getOffsetMinutesForLocalDateTime(
-              date,
-              rawTime || "12:00",
-            );
-            const endOffsetMinutes = getOffsetMinutesForLocalDateTime(
-              effectiveEndDate,
-              rawTimeEnd || rawTime || "12:00",
-            );
-            if (startOffsetMinutes !== null) {
-              formData.set("timeZoneOffsetStart", startOffsetMinutes.toString());
-            }
-            if (endOffsetMinutes !== null) {
-              formData.set("timeZoneOffsetEnd", endOffsetMinutes.toString());
-            }
             const endDateTime =
               rawTimeEnd || hasMultiDayRange
                 ? new Date(
@@ -305,6 +285,7 @@ export default function CalendarAddControls({
               aria-label="End time (optional)"
             />
           </div>
+          <p className="text-xs text-[#776257]">Space time · {timeZone.replaceAll("_", " ")}</p>
           {errors.eventDate ? (
             <p className="text-xs text-[var(--status-warning-text)]" id="event-date-error">
               {errors.eventDate}

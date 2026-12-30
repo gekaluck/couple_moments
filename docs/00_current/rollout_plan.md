@@ -19,7 +19,14 @@ Private beta, live on Vercel with real usage. **The active delivery plan is `/RE
 - Run the notification spec on disposable Postgres. Capture outbound requests locally. Verify a signed-out link returns to the item, both partners can initiate actions, a Google invitation suppresses Duet mail, and a time suggestion generates one reply.
 - Check the 360px email, unsubscribe page and Settings screenshots. Verify scanner GETs cannot mute an account. Confirm the signed POST affects just one membership and preserves its topic choices.
 - Before enabling production, review the defaults with beta members and configure the sender, app origin, cron and signing secret in DEPLOYMENT.md. Confirm the domain is verified. Previews cannot deliver mail.
-- Once authorized for live testing, use two consenting accounts. Verify inbox placement, display, login return, opt-out and re-enable. Check provider failures and stale deliveries. Calendar attachments and scheduled reminders remain future work.
+- Once authorized for live testing, use two consenting accounts. Verify inbox placement, display, login return, opt-out and re-enable. Check provider failures and stale deliveries. Scheduled reminders remain future work.
+
+## Calendar invitations
+
+- Apply `20261230121500_calendar_invitations` after the notification migration. Check the shared setting on existing spaces, which start in UTC. New spaces use the creator’s device zone.
+- Verify the same shared time on two devices in different zones. Switch the space zone and check that existing timed events keep their UTC instant. Check a date-only weekend through a DST change.
+- In captured mail, compare UID and SEQUENCE after a new plan, edit, retry and deletion. Verify the cancellation schedule clears on completion. Test opt-out and Google suppression.
+- With permission for live delivery, test the verified sender in Apple Calendar, Gmail and Outlook. Check whether each client presents native controls or requires opening the file. Confirm an update and a cancellation affect the same event. Repeat with Google enabled on the organizer only. Verify one guest invitation and no change to a prior RSVP on an unrelated edit.
 
 ## Mobile Home and Memories verification
 

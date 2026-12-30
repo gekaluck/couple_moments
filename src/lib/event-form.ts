@@ -1,4 +1,4 @@
-import { parseLocalDateTime, parseOffsetMinutes } from "@/lib/date-time";
+import { planInstant } from "./space-time";
 import { parseJsonStringArray } from "@/lib/parsers";
 import { normalizeTags } from "@/lib/tags";
 
@@ -55,7 +55,8 @@ export function parsePlaceFields(formData: FormData): ParsedPlaceFields {
   };
 }
 
-export function parseEventFormData(formData: FormData): ParsedEventFormData {
+export function parseEventFormData(formData: FormData, zone: string,
+  original?: { dateTimeStart: Date; dateTimeEnd: Date | null }): ParsedEventFormData {
   const title = optionalTrimmedString(formData, "title") ?? "";
   const description = optionalTrimmedString(formData, "description");
   const date = formData.get("date")?.toString();
@@ -69,32 +70,10 @@ export function parseEventFormData(formData: FormData): ParsedEventFormData {
     throw new Error("Title and date are required.");
   }
 
-  const startOffsetMinutes = parseOffsetMinutes(formData.get("timeZoneOffsetStart"));
-  const endOffsetMinutes = parseOffsetMinutes(formData.get("timeZoneOffsetEnd"));
-  const dateTimeStart =
-    parseLocalDateTime({
-      date,
-      time,
-      offsetMinutes: startOffsetMinutes,
-    }) ?? new Date(`${date}T${time}`);
-  if (Number.isNaN(dateTimeStart.getTime())) {
-    throw new Error("Invalid date. Please try again.");
-  }
-
-  const hasMultiDayRange = Boolean(endDate && endDate !== date);
-  const effectiveEndDate = hasMultiDayRange ? endDate : date;
-  const rawDateTimeEnd =
-    rawTimeEnd || hasMultiDayRange
-      ? parseLocalDateTime({
-          date: effectiveEndDate,
-          time: rawTimeEnd || rawTime || "12:00",
-          offsetMinutes: endOffsetMinutes ?? startOffsetMinutes,
-        }) ?? new Date(`${effectiveEndDate}T${rawTimeEnd || rawTime || "12:00"}`)
-      : null;
-  const dateTimeEnd =
-    rawDateTimeEnd && !Number.isNaN(rawDateTimeEnd.getTime())
-      ? rawDateTimeEnd
-      : null;
+  const dateTimeStart = planInstant(date, time, zone, original?.dateTimeStart);
+  const dateTimeEnd = rawTimeEnd || (endDate && endDate !== date)
+    ? planInstant(endDate || date, rawTimeEnd || time, zone, original?.dateTimeEnd)
+    : null;
 
   if (dateTimeEnd && dateTimeEnd < dateTimeStart) {
     throw new Error("End date cannot be before the start date.");

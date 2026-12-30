@@ -55,6 +55,7 @@ export async function getIdeaForUser(ideaId: string, userId: string) {
       },
     },
     include: {
+      coupleSpace: { select: { timeZone: true } },
       createdBy: true,
     },
   });

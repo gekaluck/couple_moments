@@ -16,6 +16,8 @@ import { toast } from "sonner";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import PlanningCover from "@/components/planning/PlanningCover";
 import useResolvedPlaceCover from "@/components/planning/useResolvedPlaceCover";
+import { useSpaceTimeZone } from "@/components/time/SpaceTimeZone";
+import { dateKeyInTimeZone } from "@/lib/calendar";
 import LocalTime from "@/components/time/LocalTime";
 import Card from "@/components/ui/Card";
 import { CalendarTimeFormat } from "@/lib/calendar";
@@ -45,13 +47,6 @@ type PlanCardProps = {
   onDelete?: (formData: FormData) => Promise<void | PlanActionResult>;
 };
 
-function getDayDiff(date: Date) {
-  const today = new Date();
-  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  const startOfDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  return Math.round((startOfDate.getTime() - startOfToday.getTime()) / 86_400_000);
-}
-
 export default function PlanCard({
   id,
   title,
@@ -72,7 +67,9 @@ export default function PlanCard({
   const router = useRouter();
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const now = new Date();
-  const dayDiff = getDayDiff(dateTimeStart);
+  const timeZone = useSpaceTimeZone();
+  const dayDiff = (Date.parse(dateKeyInTimeZone(dateTimeStart, timeZone)) -
+    Date.parse(dateKeyInTimeZone(now, timeZone))) / 86_400_000;
   const isHappeningNow = Boolean(
     dateTimeEnd && dateTimeStart <= now && dateTimeEnd > now,
   );
@@ -140,12 +137,12 @@ export default function PlanCard({
             <span className="flex h-14 w-14 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl border border-white/45 bg-white/20 shadow-[var(--shadow-sm)] backdrop-blur-md">
               <LocalTime
                 className="text-[11px] font-bold uppercase leading-none tracking-[0.08em]"
-                options={{ month: "short" }}
+                options={{ timeZone, month: "short" }}
                 value={dateTimeStart}
               />
               <LocalTime
                 className="text-xl font-bold leading-none"
-                options={{ day: "numeric" }}
+                options={{ timeZone, day: "numeric" }}
                 value={dateTimeStart}
               />
             </span>
@@ -166,7 +163,7 @@ export default function PlanCard({
                 <CalendarClock aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                 {timeIsSet ? (
                   <LocalTime
-                    options={{ hour: "numeric", minute: "2-digit" }}
+                    options={{ timeZone, hour: "numeric", minute: "2-digit" }}
                     timeFormat={timeFormat}
                     value={dateTimeStart}
                   />

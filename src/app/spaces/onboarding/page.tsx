@@ -1,3 +1,4 @@
+import CalendarTimeZoneSync from "@/components/calendar/CalendarTimeZoneSync";
 import Image from "next/image";
 import { redirect } from "next/navigation";
 
@@ -15,7 +16,7 @@ async function handleCreate(formData: FormData) {
   "use server";
   const userId = await requireUserId();
   const name = formData.get("name")?.toString() ?? "";
-  const space = await createCoupleSpaceForUser(userId, name.trim() || null);
+  const space = await createCoupleSpaceForUser(userId, name.trim() || null, formData.get("timeZone")?.toString());
   redirect(`/spaces/${space.id}/calendar`);
 }
 
@@ -107,6 +108,7 @@ export default async function OnboardingPage({ searchParams }: PageProps) {
             action={handleCreate}
             className={`surface flex h-full flex-col gap-6 border border-rose-200/60 bg-[linear-gradient(165deg,rgba(255,255,255,0.94),rgba(255,237,245,0.82))] p-8${hasInvite ? " order-2" : ""}`}
           >
+            <CalendarTimeZoneSync />
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-rose-700">
                 New space

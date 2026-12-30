@@ -1,8 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { google, calendar_v3 } from 'googleapis';
-import { prisma } from '@/lib/prisma';
+import { prisma } from '../../prisma';
 import { getAuthenticatedClient } from './calendar';
-import { getCreatorDisplayName } from '@/lib/creator-colors';
-import { buildGoogleEventPatch } from './event-diff';
+import { getCreatorDisplayName } from '../../creator-colors';
+import { buildGoogleEventPatch, googleSchedule } from './event-diff';
 
 type DuetEvent = {
   id: string;
@@ -11,6 +12,7 @@ type DuetEvent = {
   dateTimeStart: Date;
   dateTimeEnd: Date | null;
   timeIsSet: boolean;
+  timeZone: string;
   placeName: string | null;
   placeAddress: string | null;
 };
@@ -176,16 +178,6 @@ async function getInviteAttendees(
   return attendees;
 }
 
-function toIsoDate(date: Date): string {
-  return date.toISOString().split('T')[0];
-}
-
-function toExclusiveEndDate(event: DuetEvent): string {
-  const lastDay = event.dateTimeEnd ? new Date(event.dateTimeEnd) : new Date(event.dateTimeStart);
-  lastDay.setDate(lastDay.getDate() + 1);
-  return toIsoDate(lastDay);
-}
-
 /**
  * Check if user has Google Calendar connected with events scope
  */
@@ -272,10 +264,10 @@ export async function createGoogleCalendarEvent(
     const calendar = google.calendar({ version: 'v3', auth: oauth2Client });
 
     // Build Google Calendar event
-    const endTime = event.dateTimeEnd || new Date(event.dateTimeStart.getTime() + 2 * 60 * 60 * 1000); // Default 2 hours
     const attendees = await getInviteAttendees(event.id, userId);
 
     const googleEvent: calendar_v3.Schema$Event = {
+      ...googleSchedule(event),
       summary: event.title,
       description: event.description || undefined,
       location: event.placeName
@@ -284,32 +276,23 @@ export async function createGoogleCalendarEvent(
       attendees: attendees.length > 0 ? attendees : undefined,
     };
 
-    if (event.timeIsSet) {
-      // Timed event
-      googleEvent.start = {
-        dateTime: event.dateTimeStart.toISOString(),
-      };
-      googleEvent.end = {
-        dateTime: endTime.toISOString(),
-      };
-    } else {
-      // All-day event
-      googleEvent.start = {
-        date: toIsoDate(event.dateTimeStart),
-      };
-      googleEvent.end = {
-        date: toExclusiveEndDate(event),
-      };
-    }
-
-    // Insert event
-    const response = await withRetry(() =>
-      calendar.events.insert({
-        calendarId,
-        sendUpdates: 'all',
-        requestBody: googleEvent,
-      }),
-    );
+    // A lost response must not turn an insert retry into a second guest invitation.
+    const insertId = randomUUID().replaceAll('-', '');
+    let attempted = false;
+    const response = await withRetry(async () => {
+      const retry = attempted;
+      attempted = true;
+      try {
+        return await calendar.events.insert({
+          calendarId,
+          sendUpdates: 'all',
+          requestBody: { ...googleEvent, id: insertId },
+        });
+      } catch (error) {
+        if (!retry || getErrorStatus(error) !== 409) throw error;
+        return calendar.events.get({ calendarId, eventId: insertId });
+      }
+    });
 
     if (!response.data.id) {
       return {
@@ -377,10 +360,10 @@ export async function updateGoogleCalendarEvent(
     const calendar = google.calendar({ version: 'v3', auth: oauth2Client });
 
     // Build updated event
-    const endTime = event.dateTimeEnd || new Date(event.dateTimeStart.getTime() + 2 * 60 * 60 * 1000);
     const attendees = await getInviteAttendees(eventId, link.externalAccount.userId);
 
     const googleEvent: calendar_v3.Schema$Event = {
+      ...googleSchedule(event),
       summary: event.title,
       description: event.description || undefined,
       location: event.placeName
@@ -388,22 +371,6 @@ export async function updateGoogleCalendarEvent(
         : undefined,
       attendees: attendees.length > 0 ? attendees : undefined,
     };
-
-    if (event.timeIsSet) {
-      googleEvent.start = {
-        dateTime: event.dateTimeStart.toISOString(),
-      };
-      googleEvent.end = {
-        dateTime: endTime.toISOString(),
-      };
-    } else {
-      googleEvent.start = {
-        date: toIsoDate(event.dateTimeStart),
-      };
-      googleEvent.end = {
-        date: toExclusiveEndDate(event),
-      };
-    }
 
     // Read the organizer's copy before patching. Besides avoiding no-op writes,
     // this lets Google retain attendee RSVP state when membership is unchanged.

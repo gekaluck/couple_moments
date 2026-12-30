@@ -187,13 +187,24 @@ test("partner actions send once, retry safely, and support logged-out unsubscrib
     user: { create: { name, email: crypto.randomUUID() + "@example.invalid", passwordHash: "test-only" } },
   });
   const space = await prisma.coupleSpace.create({
-    data: { inviteCode: crypto.randomUUID(), memberships: { create: [member("Sam"), member("Alex")] } },
+    data: { timeZone: "America/Chicago", inviteCode: crypto.randomUUID(), memberships: { create: [member("Sam"), member("Alex")] } },
     include: { memberships: { include: { user: true } } },
   });
   const [a, b] = space.memberships;
   const spaceId = space.id;
   const deliveries = prisma.notificationDelivery;
-  const mail: { key: string; to: string; html: string; text: string; headers: Record<string, string> }[] = [];
+  const mail: {
+    key: string; to: string; html: string; text: string; headers: Record<string, string>;
+    attachments?: { content: string; content_type: string; filename: string }[];
+  }[] = [];
+  function attachment(index: number, method: "REQUEST" | "CANCEL") {
+    const files = mail.at(index)?.attachments;
+    expect(files).toHaveLength(1);
+    const file = files![0];
+    expect(file.content_type).toContain("method=" + method);
+    expect(file.filename).toMatch(/\.ics$/);
+    return Buffer.from(file.content, "base64").toString("utf8").replaceAll("\r\n ", "");
+  }
   let status = 200;
   try {
     // Intercept in this test process only. The Next.js web server stays disabled.
@@ -217,6 +228,7 @@ test("partner actions send once, retry safely, and support logged-out unsubscrib
     expect(mail[0].to).toBe(b.user.email);
     expect(mail[0].text).toContain(encodeURIComponent(`/spaces/${spaceId}/ideas/${idea.id}`));
     expect(mail[0].html).toContain("Bring a blanket");
+    expect(mail[0].attachments).toBeUndefined();
     await page.setViewportSize({ width: 360, height: 760 });
     await page.setContent(mail[0].html);
     expect(await page.evaluate(() => document.body.scrollWidth)).toBe(360);
@@ -226,12 +238,19 @@ test("partner actions send once, retry safely, and support logged-out unsubscrib
 
     const event = await createEventForSpace(spaceId, b.userId, {
       title: idea.title, linkedIdeaId: idea.id, dateTimeStart: new Date(Date.now() + 86400000), tags: [],
+      addToGoogleCalendar: true, placeName: "Riverside",
     });
-    await notifyPlanCreated(event, { success: true });
-    await notifyPlanCreated(event, { success: false, code: "TRANSIENT_ERROR" });
+    for (const result of [{ success: true }, { success: false, code: "TRANSIENT_ERROR" }]) {
+      const google = await createEventForSpace(spaceId, a.userId, {
+        title: "Google plan", dateTimeStart: event.dateTimeStart, tags: [], addToGoogleCalendar: true,
+      });
+      await notifyPlanCreated(google, result);
+      await updateEvent(google.id, a.userId, { title: "Moved" });
+      await deleteEvent(google.id, a.userId);
+    }
     expect((await dispatchPartnerEmails()).sent).toBe(0);
     await notifyPlanCreated(event, { success: false, code: "NOT_CONNECTED" });
-    await notifyPlanCreated(event);
+    await notifyPlanCreated(event, { success: false, code: "NOT_CONNECTED" });
     status = 429;
     expect((await dispatchPartnerEmails()).retry).toBe(1);
     expect(mail[1].to).toBe(a.user.email);
@@ -240,23 +259,73 @@ test("partner actions send once, retry safely, and support logged-out unsubscrib
     await deliveries.update({ where: { id: mail[1].key }, data: { availableAt: new Date(0) } });
     expect((await dispatchPartnerEmails()).sent).toBe(1);
     expect(mail[2]).toEqual(mail[1]);
+    const uid = "UID:" + event.id + "@duet.app";
+    const initial = attachment(2, "REQUEST");
+    expect(initial).toContain(uid);
+    expect(initial).toContain("SEQUENCE:0");
+    expect(initial).toContain("LOCATION:Riverside");
+    expect(initial).toContain("mailto:" + a.user.email);
+    expect(mail[2].text).toContain("Reply in Duet");
+    await page.setContent(mail[2].html);
+    expect(await page.evaluate(() => document.body.scrollWidth)).toBe(360);
+    if (process.env.CAPTURE_SCREENS) await page.screenshot({ path: ".screenshots/partner-invitation.png" });
     await updatePreference(b.userId, spaceId, "comments", true);
     await createEventComment(event.id, a.userId, "How about Friday?", { timeSuggestion: true });
     expect((await dispatchPartnerEmails()).sent).toBe(1);
     expect(mail[3].text).toContain("How about Friday?");
     expect(mail[3].to).toBe(b.user.email);
+    expect(mail[3].attachments).toBeUndefined();
     await createEventComment(event.id, a.userId, "A regular comment");
     await toggleEventReaction(event.id, a.userId, "✅");
     expect((await dispatchPartnerEmails()).sent).toBe(2);
     await updateEvent(event.id, b.userId, { title: event.title });
     expect((await dispatchPartnerEmails()).sent).toBe(0);
+    const notesOnly = await updateEvent(event.id, b.userId, { description: "Details" });
+    expect(notesOnly.icsSequence).toBe(0);
+    expect((await dispatchPartnerEmails()).sent).toBe(1);
+    expect(mail.at(-1)?.attachments).toBeUndefined();
     await updateEvent(event.id, b.userId, { title: "First edit" });
     await updateEvent(event.id, b.userId, { title: "Second edit" });
     expect(await dispatchPartnerEmails()).toMatchObject({ sent: 1, skipped: 1 });
     expect(mail.at(-1)?.text).toContain("Second edit");
+    expect(attachment(-1, "REQUEST")).toContain(uid);
+    expect(attachment(-1, "REQUEST")).toContain("SEQUENCE:2");
+    const moved = await updateEvent(event.id, b.userId, {
+      dateTimeStart: new Date(Date.now() + 3 * 86400000), timeIsSet: false, placeName: "Garden",
+    });
+    expect(moved.timeZone).toBe("America/Chicago");
+    expect((await dispatchPartnerEmails()).sent).toBe(1);
+    const changed = attachment(-1, "REQUEST");
+    expect(changed).toContain("DTSTART;VALUE=DATE:");
+    expect(changed).toContain("SEQUENCE:3");
+    expect(changed).toContain("LOCATION:Garden");
     await deleteEvent(event.id, b.userId);
     expect((await dispatchPartnerEmails()).sent).toBe(1);
     expect(mail.at(-1)?.text).toContain(encodeURIComponent("/spaces/" + spaceId + "/calendar"));
+
+    const cancel = attachment(-1, "CANCEL");
+    expect(cancel).toContain(uid);
+    expect(cancel).toContain("STATUS:CANCELLED");
+    expect(cancel).toContain("SEQUENCE:4");
+    expect(cancel).toContain(changed.match(/DTSTART;VALUE=DATE:\d+/)![0]);
+    expect(cancel).not.toContain("Garden");
+    expect((await deliveries.findUniqueOrThrow({ where: { id: mail.at(-1)!.key } })).cancellation).toBeNull();
+    if (process.env.CAPTURE_SCREENS) {
+      await page.setContent(mail.at(-1)!.html);
+      await page.screenshot({ path: ".screenshots/partner-cancellation.png" });
+    }
+
+    await checkGoogleInvitations(spaceId, a.userId, b.userId, b.user.email);
+    expect(await dispatchPartnerEmails()).toMatchObject({ sent: 0, skipped: 0 });
+    const ordinary = await createEventForSpace(spaceId, a.userId, {
+      title: "No calendar connected", dateTimeStart: event.dateTimeStart, tags: [],
+    });
+    await notifyPlanCreated(ordinary);
+    expect((await dispatchPartnerEmails()).sent).toBe(1);
+    expect(attachment(-1, "REQUEST")).toContain("mailto:" + b.user.email);
+    await updatePreference(b.userId, spaceId, "planChanges", false);
+    await deleteEvent(ordinary.id, a.userId);
+    expect((await dispatchPartnerEmails()).sent).toBe(0);
 
     const url = mail[0].headers["List-Unsubscribe"].slice(1, -1);
     const post = (link: string, body: string) => POST(new Request(link, { method: "POST", body: new URLSearchParams(body) }));
@@ -290,3 +359,69 @@ test("partner actions send once, retry safely, and support logged-out unsubscrib
     await prisma.user.deleteMany({ where: { id: { in: [a.userId, b.userId] } } });
   }
 });
+
+// Exercise the Google path with only the organizer connected. The test worker
+// intercepts the SDK before any calendar operation can reach the network.
+async function checkGoogleInvitations(spaceId: string, organizer: string, guest: string, email: string) {
+  const { prisma } = await import("../src/lib/prisma");
+  const { google } = await import("googleapis");
+  const { encryptToken } = await import("../src/lib/integrations/encryption");
+  const { announcePlan } = await import("../src/lib/notifications/announce-plan");
+  const { createEventForSpace, updateEvent, deleteEvent } = await import("../src/lib/events");
+  const { updateGoogleCalendarEvent, getGoogleEventDeleteContext, cancelGoogleCalendarEvent } =
+    await import("../src/lib/integrations/google/events");
+  process.env.TOKEN_ENCRYPTION_KEY = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64");
+  const account = await prisma.externalAccount.create({ data: {
+    userId: organizer, provider: "GOOGLE", providerAccountId: crypto.randomUUID(),
+    accessToken: encryptToken(crypto.randomUUID()), tokenExpiresAt: new Date(Date.now() + 3600000),
+    calendars: { create: { primary: true, summary: "Test", calendarId: "primary" } },
+  } });
+  const original = google.calendar;
+  type Insert = { requestBody: { id: string }; sendUpdates: string };
+  const inserts: Insert[] = [];
+  const patches: unknown[] = [];
+  const cancellations: unknown[] = [];
+  const reads: string[] = [];
+  try {
+    Object.assign(google, { calendar: () => ({ events: {
+      async insert(params: Insert) {
+        inserts.push(params);
+        // Google created the event, but its response was lost. A repeat conflicts.
+        throw Object.assign(new Error("Simulated response"), { response: { status: inserts.length === 1 ? 503 : 409 } });
+      },
+      async get({ eventId }: { eventId: string }) {
+        reads.push(eventId);
+        return { data: { ...inserts[0].requestBody, attendees: [{ email, responseStatus: "accepted" }] } };
+      },
+      async patch(params: unknown) { patches.push(params); return { data: {} }; },
+      async delete(params: unknown) { cancellations.push(params); },
+    } }) });
+    const plan = await createEventForSpace(spaceId, organizer, {
+      title: "Dinner", dateTimeStart: new Date("2032-07-05T00:00:00Z"), tags: [], addToGoogleCalendar: true,
+    });
+    const sync = await announcePlan(plan);
+    expect(sync?.success).toBe(true);
+    const id = sync!.externalEventId!;
+    expect(inserts).toHaveLength(2);
+    expect(inserts[0]).toEqual(inserts[1]);
+    expect(inserts[0]).toMatchObject({ sendUpdates: "all", requestBody: {
+      id, attendees: [{ email }], start: { timeZone: "America/Chicago", dateTime: "2032-07-05T00:00:00.000Z" },
+    } });
+    const moved = await updateEvent(plan.id, guest, { dateTimeStart: new Date("2032-07-05T01:00:00Z") });
+    expect((await updateGoogleCalendarEvent(plan.id, moved)).success).toBe(true);
+    expect(reads).toEqual([id, id]);
+    expect(patches).toHaveLength(1);
+    expect(patches[0]).toMatchObject({ eventId: id, sendUpdates: "all", requestBody: {
+      start: { timeZone: "America/Chicago", dateTime: "2032-07-05T01:00:00.000Z" },
+    } });
+    expect(patches[0]).not.toHaveProperty("requestBody.attendees");
+    const context = await getGoogleEventDeleteContext(plan.id);
+    await deleteEvent(plan.id, organizer);
+    expect((await cancelGoogleCalendarEvent(context)).success).toBe(true);
+    expect(cancellations).toEqual([{ calendarId: "primary", eventId: id, sendUpdates: "all" }]);
+    expect(await prisma.notificationDelivery.count({ where: { sourceId: plan.id } })).toBe(0);
+  } finally {
+    google.calendar = original;
+    await prisma.externalAccount.delete({ where: { id: account.id } });
+  }
+}

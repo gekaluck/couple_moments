@@ -63,6 +63,7 @@ model CoupleSpace {
 
   name        String?
   inviteCode  String        @unique
+  timeZone    String        @default("UTC")
 
   /// Sandbox space created by /demo. Deleted wholesale once demoExpiresAt passes.
   isDemo        Boolean     @default(false)
@@ -114,7 +115,8 @@ model NotificationPreference {
   memoryFollowUps Boolean
 }
 
-// References only. Resolve the email address and private content at delivery time.
+// Resolve addresses and messages at delivery time. A cancellation keeps only
+// its schedule and sequence until delivery finishes, since the event is gone.
 model NotificationDelivery {
   id           String         @id @default(cuid())
   createdAt    DateTime       @default(now())
@@ -125,6 +127,7 @@ model NotificationDelivery {
   kind         DeliveryKind
   sourceId     String
   revision     String
+  cancellation Json?
   status       DeliveryStatus @default(PENDING)
   attempts     Int            @default(0)
   availableAt  DateTime       @default(now())
@@ -168,6 +171,9 @@ model Event {
   dateTimeStart   DateTime
   dateTimeEnd     DateTime?
   timeIsSet       Boolean       @default(true)
+  timeZone        String        @default("UTC")
+  icsSequence     Int           @default(0)
+  googleInvitation Boolean      @default(false)
   tags            String        @default("[]")
   originIdeaId    String?       @unique
   placeId         String?

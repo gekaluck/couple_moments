@@ -25,6 +25,7 @@ export async function POST(request: Request) {
 
   const body = await parseJsonOrForm<Record<string, unknown>>(request);
   const schema = z.object({
+    timeZone: z.string().trim().max(100).optional(),
     name: z.string().trim().optional().nullable(),
   });
   const parsed = parseOrBadRequest(schema, body);
@@ -33,6 +34,6 @@ export async function POST(request: Request) {
   }
 
   const name = parsed.data.name?.trim() || null;
-  const space = await createCoupleSpaceForUser(userId, name);
+  const space = await createCoupleSpaceForUser(userId, name, parsed.data.timeZone);
   return NextResponse.json({ space }, { status: 201 });
 }

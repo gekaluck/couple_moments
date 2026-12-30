@@ -1,13 +1,23 @@
+import { calendarAttachment, isUpcoming, readCancellation, whenLabel, type CalendarPlan } from "../ics-invite";
 import { sendEmail } from "../email";
 import { prisma } from "../prisma";
 import { partnerMailConfig } from "./config";
 import { claimNextEmail, finishEmail, maxAttempts } from "./delivery";
 import { wantsEmail } from "./policy";
-import { partnerMessage } from "./template";
+import { partnerLink, partnerMessage, type PartnerKind } from "./template";
 
 type Claim = NonNullable<Awaited<ReturnType<typeof claimNextEmail>>>;
 
-async function resolveSource(row: Claim, userId: string) {
+type Source = {
+  kind: PartnerKind;
+  path: string;
+  title?: string;
+  detail?: string | null;
+  calendar?: { method: "CANCEL"; plan: CalendarPlan } |
+    { method: "REQUEST"; plan: CalendarPlan; title: string; location: string };
+};
+
+async function resolveSource(row: Claim, userId: string): Promise<Source | null> {
   const { sourceId: id, revision, spaceId: coupleSpaceId, kind } = row;
   const home = "/spaces/" + coupleSpaceId + "/calendar";
   const ideaPath = (ideaId: string) => "/spaces/" + coupleSpaceId + "/ideas/" + ideaId;
@@ -18,7 +28,11 @@ async function resolveSource(row: Claim, userId: string) {
       where: { id: revision, userId, coupleSpaceId, entityType: "EVENT", entityId: id, changeType: "DELETE" },
       select: { id: true },
     });
-    return deletion && { kind, path: home };
+    if (!deletion) return null;
+    const plan = readCancellation(row.cancellation);
+    // Pre-migration deletes have no schedule and still get their plain update.
+    if (!plan) return { kind, path: home };
+    return { kind, path: home, title: "Cancelled", detail: whenLabel(plan), calendar: { method: "CANCEL", plan } };
   }
   if (kind === "IDEA_SAVED") {
     const idea = await prisma.idea.findFirst({
@@ -48,10 +62,12 @@ async function resolveSource(row: Claim, userId: string) {
 
   if (kind !== "PLAN_CREATED" && kind !== "PLAN_UPDATED" && kind !== "PLAN_RESPONSE") return null;
   const plan = await prisma.event.findFirst({
-    where: { id, coupleSpaceId, type: "PLANNED", dateTimeStart: { gte: new Date() } },
-    select: { title: true, createdByUserId: true, updatedAt: true, externalEventLink: { select: { id: true } } },
+    where: { id, coupleSpaceId, type: "PLANNED" },
+    select: { title: true, createdByUserId: true, updatedAt: true, icsSequence: true,
+      dateTimeStart: true, dateTimeEnd: true, timeIsSet: true, timeZone: true,
+      placeName: true, placeAddress: true, googleInvitation: true, externalEventLink: { select: { id: true } } },
   });
-  if (!plan) return null;
+  if (!plan || !isUpcoming(plan)) return null;
   if (kind === "PLAN_RESPONSE") {
     const confirmation = await prisma.reaction.findFirst({
       where: { id: revision, userId, targetType: "EVENT", targetId: id, emoji: "✅" },
@@ -59,8 +75,15 @@ async function resolveSource(row: Claim, userId: string) {
     });
     if (!confirmation || plan.createdByUserId !== row.userId) return null;
   } else {
-    if (plan.externalEventLink || plan.updatedAt.toISOString() !== revision) return null;
+    if (plan.externalEventLink || plan.googleInvitation) return null;
     if (kind === "PLAN_CREATED" && userId !== plan.createdByUserId) return null;
+    if (revision.startsWith("ics:")) {
+      if (revision !== "ics:" + plan.icsSequence) return null;
+      const location = [plan.placeName, plan.placeAddress].filter(Boolean).join(", ");
+      return { kind, path: eventPath(id), title: plan.title, detail: whenLabel(plan),
+        calendar: { method: "REQUEST", plan, title: plan.title, location } };
+    }
+    if (plan.updatedAt.toISOString() !== revision) return null;
   }
   return { kind, title: plan.title, path: eventPath(id) };
 }
@@ -82,11 +105,17 @@ async function deliver(row: Claim, config: NonNullable<ReturnType<typeof partner
     select: { user: { select: { email: true } }, notificationPreference: true },
   });
   if (!recipient || !wantsEmail(row.kind, recipient.notificationPreference)) return "skipped";
+  const { calendar, ...content } = source;
+  const attachments = calendar ? [calendarAttachment({
+    ...(calendar.method === "REQUEST" ? { ...calendar, url: partnerLink(config.origin, source.path) } : calendar),
+    id: row.sourceId, stamp: row.createdAt, recipient: recipient.user.email,
+    sender: process.env.RESEND_FROM_EMAIL!,
+  })] : undefined;
   const message = partnerMessage({
-    ...config, ...source, spaceId: row.spaceId, membershipId: row.membershipId,
+    ...config, ...content, attachment: calendar?.method, spaceId: row.spaceId, membershipId: row.membershipId,
     actor: actor.alias?.trim() || actor.user.name?.trim() || "Your partner",
   });
-  const sent = await sendEmail({ ...message, to: recipient.user.email, idempotencyKey: row.id });
+  const sent = await sendEmail({ ...message, attachments, to: recipient.user.email, idempotencyKey: row.id });
   return sent.success ? "sent" : sent.retryable ? "retry" : "failed";
 }
 

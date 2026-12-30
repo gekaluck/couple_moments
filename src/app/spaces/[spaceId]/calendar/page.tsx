@@ -14,7 +14,6 @@ import {
   formatEventTime,
   getMonthGrid,
   resolveCalendarTimeFormat,
-  resolveCalendarTimeZone,
   shiftDateKey,
   utcDateKey,
 } from "@/lib/calendar";
@@ -40,7 +39,7 @@ import {
   cancelGoogleCalendarEvent,
   getGoogleEventDeleteContext,
 } from "@/lib/integrations/google/events";
-import { parseLocalDateTime, parseOffsetMinutes } from "@/lib/date-time";
+import { planInstant } from "@/lib/space-time";
 import { parseEventFormData, parsePlaceFields } from "@/lib/event-form";
 import CalendarAddControls from "./add-controls";
 import {
@@ -56,7 +55,6 @@ import UpcomingPlansColumn from "@/components/planning/UpcomingPlansColumn";
 import AvailabilityBlockModal from "./availability-block-modal";
 import OnboardingTour from "@/components/onboarding/OnboardingTour";
 import { CalendarEmptyState } from "@/components/calendar/CalendarEmptyState";
-import CalendarTimeZoneSync from "@/components/calendar/CalendarTimeZoneSync";
 import GoogleCalendarAutoSync from "@/components/calendar/GoogleCalendarAutoSync";
 import DayCell from "./day-cell";
 import MobileHome from "./mobile-home";
@@ -91,12 +89,12 @@ export default async function CalendarPage({ params, searchParams }: PageProps) 
   const calendarTimeFormat = resolveCalendarTimeFormat(
     cookieStore.get("cm_calendar_time_format")?.value,
   );
-  const calendarTimeZone = resolveCalendarTimeZone(
-    cookieStore.get("cm_time_zone")?.value,
-  );
   const weekStartsOn: 0 | 1 = calendarWeekStart === "monday" ? 1 : 0;
   const userId = await requireUserId();
   const { spaceId } = await params;
+  const space = await getCoupleSpaceForUser(spaceId, userId);
+  if (!space) redirect("/spaces/onboarding");
+  const calendarTimeZone = space.timeZone;
   const search = (await searchParams) ?? {};
   const actualToday = new Date();
   const localTodayKey = dateKeyInTimeZone(actualToday, calendarTimeZone);
@@ -116,10 +114,6 @@ export default async function CalendarPage({ params, searchParams }: PageProps) 
   const forceTourOpen = search.tour === "1";
   const forcedTourStepRaw = Number.parseInt(search.tourStep ?? "", 10);
   const forcedTourStep = Number.isFinite(forcedTourStepRaw) ? forcedTourStepRaw : 0;
-  const space = await getCoupleSpaceForUser(spaceId, userId);
-  if (!space) {
-    redirect("/spaces/onboarding");
-  }
   // Store space ID for use in server actions (avoids TypeScript narrowing issues)
   const spaceIdForActions = space.id;
 
@@ -154,10 +148,12 @@ export default async function CalendarPage({ params, searchParams }: PageProps) 
   async function handleCreate(formData: FormData): Promise<CalendarActionResult | void> {
     "use server";
     const currentUserId = await requireUserId();
-    const parsed = parseEventFormData(formData);
+    const parsed = parseEventFormData(formData, calendarTimeZone);
 
     const event = await createEventForSpace(spaceIdForActions, currentUserId, {
       title: parsed.title,
+      expectedTimeZone: calendarTimeZone,
+      addToGoogleCalendar: parsed.addToGoogleCalendar,
       description: parsed.description,
       dateTimeStart: parsed.dateTimeStart,
       dateTimeEnd: parsed.dateTimeEnd,
@@ -176,7 +172,7 @@ export default async function CalendarPage({ params, searchParams }: PageProps) 
     revalidatePath(`/spaces/${spaceIdForActions}/calendar`);
 
     // Sync to Google Calendar if requested
-    const syncResult = await announcePlan(event, parsed.addToGoogleCalendar);
+    const syncResult = await announcePlan(event);
     if (syncResult) {
       return {
         googleSync: {
@@ -308,16 +304,11 @@ export default async function CalendarPage({ params, searchParams }: PageProps) 
       redirect(`/spaces/${spaceIdForActions}/calendar`);
     }
 
-    const offsetMinutes = parseOffsetMinutes(formData.get("timeZoneOffsetStart"));
-    const dateTimeStart =
-      parseLocalDateTime({ date, time, offsetMinutes }) ??
-      new Date(`${date}T${time}`);
-    if (Number.isNaN(dateTimeStart.getTime())) {
-      redirect(`/spaces/${spaceIdForActions}/calendar`);
-    }
-
+    const dateTimeStart = planInstant(date, time, calendarTimeZone);
     const event = await createEventForSpace(spaceIdForActions, currentUserId, {
       title: idea.title,
+      expectedTimeZone: calendarTimeZone,
+      addToGoogleCalendar,
       description: idea.description,
       dateTimeStart,
       dateTimeEnd: null,
@@ -340,7 +331,7 @@ export default async function CalendarPage({ params, searchParams }: PageProps) 
     });
 
     // Sync to Google Calendar if requested
-    const syncResult = await announcePlan(event, addToGoogleCalendar);
+    const syncResult = await announcePlan(event);
     if (syncResult) {
       return {
         googleSync: {
@@ -524,9 +515,10 @@ export default async function CalendarPage({ params, searchParams }: PageProps) 
     : null;
 
   const plans = upcomingEvents.map(event => {
-    const date = dateKeyInTimeZone(event.dateTimeStart, calendarTimeZone);
+    const zone = event.timeIsSet ? calendarTimeZone : event.timeZone;
+    const date = dateKeyInTimeZone(event.dateTimeStart, zone);
     const day = date === localTodayKey ? "Today" : date === shiftDateKey(localTodayKey, 1) ? "Tomorrow"
-      : event.dateTimeStart.toLocaleDateString("en-US", { timeZone: calendarTimeZone, weekday: "short", month: "short", day: "numeric" });
+      : event.dateTimeStart.toLocaleDateString("en-US", { timeZone: zone, weekday: "short", month: "short", day: "numeric" });
     const comment = event.id === planId ? latest : undefined;
     const author = comment?.authorUserId ?? event.createdByUserId;
     return {
@@ -601,7 +593,6 @@ export default async function CalendarPage({ params, searchParams }: PageProps) 
 
   return (
     <>
-      <CalendarTimeZoneSync serverTimeZone={calendarTimeZone} />
       <GoogleCalendarAutoSync
         {...googleAvailabilitySync}
         settingsHref={`/spaces/${space.id}/settings`}

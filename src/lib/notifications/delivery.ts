@@ -1,4 +1,4 @@
-import type { DeliveryKind, NotificationDelivery, Prisma } from "@prisma/client";
+import { type DeliveryKind, type NotificationDelivery, Prisma } from "@prisma/client";
 import { prisma } from "../prisma";
 import { isScheduled, wantsEmail } from "./policy";
 
@@ -11,6 +11,7 @@ type Change = {
   revision: string;
   actorUserId?: string;
   availableAt?: Date;
+  cancellation?: Prisma.InputJsonObject;
 };
 
 export async function queueEmails(change: Change) {
@@ -31,6 +32,7 @@ export async function queueEmails(change: Change) {
     .filter(member => member.id !== actor?.id && wantsEmail(kind, member.notificationPreference))
     .map(member => ({
       membershipId: member.id, actorId: actor?.id, kind, sourceId, revision, availableAt,
+      cancellation: change.cancellation,
     }));
   if (!data.length) return 0;
   const result = await prisma.notificationDelivery.createMany({ data, skipDuplicates: true });
@@ -80,7 +82,7 @@ async function tryClaim(now: Date, partnerOnly: boolean) {
       !wantsEmail(kind, recipient.notificationPreference);
     const where = { ...due, id, attempts };
     if (muted || attempts >= maxAttempts) {
-      await tx.notificationDelivery.updateMany({ where, data: { status: muted ? "SKIPPED" : "FAILED" } });
+      await tx.notificationDelivery.updateMany({ where, data: { status: muted ? "SKIPPED" : "FAILED", cancellation: Prisma.DbNull } });
       return undefined;
     }
 
@@ -92,7 +94,7 @@ async function tryClaim(now: Date, partnerOnly: boolean) {
     if (!claimed.count) return undefined;
     return {
       id, kind, attempts: attempts + 1, sourceId: row.sourceId, revision: row.revision,
-      membershipId: row.membershipId, createdAt: row.createdAt,
+      membershipId: row.membershipId, createdAt: row.createdAt, cancellation: row.cancellation,
       userId: recipient.userId, spaceId: recipient.coupleSpaceId, actorMembershipId: row.actorId,
     };
   });
@@ -105,6 +107,7 @@ export async function finishEmail(claim: Claim, result: "sent" | "retry" | "fail
     where: { id, attempts, status: "PROCESSING" },
     data: {
       status: result === "sent" ? "SENT" : result === "skipped" ? "SKIPPED" : retry ? "PENDING" : "FAILED",
+      cancellation: retry ? undefined : Prisma.DbNull,
       sentAt: result === "sent" ? now : null,
       availableAt: retry ? new Date(now.getTime() + 60_000 * 2 ** (attempts - 1)) : now,
     },

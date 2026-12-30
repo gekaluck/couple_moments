@@ -75,6 +75,10 @@ Keep the unsubscribe secret stable. Rotation invalidates links in old messages. 
 
 The daily fallback runs at 12:30 UTC. A retry becomes eligible after one or two minutes and runs on the next drain, which may be the daily fallback. Inspect aggregate counts by kind/status in `NotificationDelivery` and the `[partner-mail]` logs. SENT means provider acceptance. Check Resend separately for bounces. Avoid logging bodies, addresses and unsubscribe URLs.
 
+### Calendar invitations
+
+Apply `20261230121500_calendar_invitations` before serving the app. Existing spaces start in UTC. Set the intended zone in Settings → Calendar before the first trial. Keep the verified sender address stable for updates and cancellations. Calendar files use the partner email switch and require no Google credentials. The Google integration keeps its existing OAuth settings.
+
 ## 2) Build and migrate
 
 ```bash

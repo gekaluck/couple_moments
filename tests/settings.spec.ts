@@ -124,3 +124,79 @@ test("desktop checklist shortcut reveals the checklist inside Help", async ({ pa
   await expect(page.getByText("Beta Tester Checklist")).toBeInViewport();
   await expect(page.getByRole("button", { name: "Log out" })).toHaveCount(1);
 });
+
+test.describe("Space time zone", () => {
+  test.use({ timezoneId: "America/Los_Angeles" });
+
+  test("API plans preserve all-day dates and handle a missing Google connection", async ({ page }) => {
+    const { spaceId } = await registerWithSpace(page, "zone-api");
+    const api = page.request;
+    const root = "/api/couple-spaces/" + spaceId;
+    const { idea } = await (await api.post(root + "/ideas", { data: { title: "A weekend away" } })).json();
+    const conversion = await api.post("/api/ideas/" + idea.id + "/convert-to-event", {
+      data: { dateTimeStart: "2032-07-04", addToGoogleCalendar: true },
+    });
+    expect(conversion.ok()).toBe(true);
+    const { event, googleSync } = await conversion.json();
+    expect(googleSync).toMatchObject({ attempted: true, success: false, code: "NOT_CONNECTED" });
+    expect(event).toMatchObject({ timeIsSet: false, googleInvitation: false, timeZone: "America/Los_Angeles" });
+    const calendar = await api.get("/api/spaces/" + spaceId + "/calendar.ics");
+    expect(await calendar.text()).toContain("DTSTART;VALUE=DATE:20320704");
+    const updated = await api.put("/api/events/" + event.id, { data: { dateTimeStart: "2032-07-04T19:00" } });
+    expect((await updated.json()).event).toMatchObject({ timeIsSet: true, dateTimeStart: "2032-07-05T02:00:00.000Z" });
+    const direct = await api.post(root + "/events", { data: { title: "Picnic", dateTimeStart: "2032-07-10" } });
+    expect((await direct.json()).event.timeIsSet).toBe(false);
+  });
+
+  test("partners on different devices see one shared time without moving existing plans", async ({ page, browser }) => {
+    test.slow();
+    const { spaceId } = await registerWithSpace(page, "zones");
+    const path = "/spaces/" + spaceId;
+    await page.goto(path + "/settings");
+    await page.getByText("Space time zone", { exact: true }).click();
+    const zone = page.getByRole("combobox", { name: "City or region" });
+    await expect(zone).toHaveValue(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone));
+    await zone.selectOption("America/Chicago");
+    await page.getByRole("button", { name: "Save for both" }).click({ timeout: 8000 });
+    await expect(page.getByText("Space time zone saved")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    if (process.env.CAPTURE_SCREENS) await page.screenshot({ path: ".screenshots/pr3-zone-settings.png" });
+    const { inviteCode } = await (await page.request.get("/api/couple-spaces/" + spaceId + "/invite")).json();
+    const other = await browser.newContext({ timezoneId: "Asia/Tokyo", viewport: { width: 360, height: 800 } });
+    try {
+      const partner = await other.newPage();
+      await registerUser(partner, makeUser("zones-partner"));
+      const joined = await partner.request.post("/api/couple-spaces/join", { data: { inviteCode } });
+      expect(joined.ok()).toBe(true);
+      await partner.goto(path + "/settings");
+      await partner.getByText("Space time zone", { exact: true }).click();
+      await expect(partner.getByRole("combobox", { name: "City or region" })).toHaveValue("America/Chicago");
+
+      const { idea } = await (await page.request.post("/api/couple-spaces/" + spaceId + "/ideas",
+        { data: { title: "Shared dinner" } })).json();
+      await partner.goto(path + "/ideas/" + idea.id + "?schedule=1");
+      const dialog = partner.getByRole("dialog");
+      await dialog.locator('[name="date"]').fill("2032-07-04");
+      await dialog.locator('[name="time"]').fill("19:00");
+      await dialog.getByRole("button", { name: "Plan idea" }).click();
+      await partner.waitForURL(/\/events\//);
+      const eventPath = new URL(partner.url()).pathname;
+      const { event } = await (await page.request.get("/api" + eventPath)).json();
+      expect(event.timeZone).toBe("America/Chicago");
+      expect(event.dateTimeStart).toBe("2032-07-05T00:00:00.000Z");
+      await expect(partner.getByText("19:00", { exact: true }).first()).toBeVisible();
+      await zone.selectOption("America/New_York");
+      await page.getByRole("button", { name: "Save for both" }).click({ timeout: 8000 });
+      await expect(page.getByRole("button", { name: "Save for both" })).toBeDisabled();
+      await expect(page.getByText("Space time zone saved")).toBeVisible();
+      await partner.reload();
+      await expect(partner.getByText("20:00", { exact: true }).first()).toBeVisible();
+      const exportFile = await partner.request.get("/api" + path + "/calendar.ics");
+      expect(await exportFile.text()).toContain("DTSTART:20320705T000000Z");
+      await partner.getByRole("link", { name: "Edit plan" }).first().click();
+      await expect(dialog.getByLabel("Start time")).toHaveValue("20:00");
+    } finally {
+      await other.close();
+    }
+  });
+});

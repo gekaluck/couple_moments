@@ -20,7 +20,7 @@ import { normalizeTags, parseTags } from "@/lib/tags";
 import {
   hasGoogleCalendarWithEventsScope,
 } from "@/lib/integrations/google/events";
-import { parseLocalDateTime, parseOffsetMinutes } from "@/lib/date-time";
+import { planInstant } from "@/lib/space-time";
 import { parsePlaceFields } from "@/lib/event-form";
 import { buildCreatorVisuals } from "@/lib/creator-colors";
 import { resolveCalendarTimeFormat } from "@/lib/calendar";
@@ -49,6 +49,7 @@ export default async function IdeaDetailPage({ params, searchParams }: PageProps
     redirect("/spaces/onboarding");
   }
   const spaceIdForActions = space.id;
+  const calendarTimeZone = space.timeZone;
   const calendarHref = `/spaces/${space.id}/calendar`;
   const isFromActivity = search.from === "activity";
   const backHref = isFromActivity
@@ -137,16 +138,11 @@ export default async function IdeaDetailPage({ params, searchParams }: PageProps
       throw new Error("Idea not found.");
     }
 
-    const offsetMinutes = parseOffsetMinutes(formData.get("timeZoneOffsetStart"));
-    const dateTimeStart =
-      parseLocalDateTime({ date, time, offsetMinutes }) ??
-      new Date(`${date}T${time}`);
-    if (Number.isNaN(dateTimeStart.getTime())) {
-      throw new Error("Invalid date.");
-    }
-
+    const dateTimeStart = planInstant(date, time, calendarTimeZone);
     const event = await createEventForSpace(spaceIdForActions, currentUserId, {
       title: targetIdea.title,
+      expectedTimeZone: calendarTimeZone,
+      addToGoogleCalendar,
       description: targetIdea.description,
       dateTimeStart,
       dateTimeEnd: null,
@@ -170,7 +166,7 @@ export default async function IdeaDetailPage({ params, searchParams }: PageProps
 
     revalidatePath(`/spaces/${spaceIdForActions}/calendar`);
 
-    const syncResult = await announcePlan(event, addToGoogleCalendar);
+    const syncResult = await announcePlan(event);
     if (syncResult) {
       return {
         eventId: event.id,

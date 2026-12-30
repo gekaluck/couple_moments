@@ -1,5 +1,5 @@
 import { google } from 'googleapis';
-import { prisma } from '@/lib/prisma';
+import { prisma } from '../../prisma';
 import { encryptToken, decryptToken } from '../encryption';
 
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
