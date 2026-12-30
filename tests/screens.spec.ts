@@ -156,8 +156,18 @@ test("capture mobile screens", async ({ page }) => {
   await shoot(page, "15-memories-list-360");
   await page.goto(`/spaces/${spaceId}/settings`);
   await shoot(page, "16-settings-360");
+  const notifications = page.getByText("Notifications", { exact: true });
+  await notifications.click();
+  await notifications.evaluate(node => node.scrollIntoView({ block: "start" }));
+  await page.evaluate(() => window.scrollBy(0, -120));
+  await shoot(page, "16b-notifications-360");
+  await notifications.click();
   await page.setViewportSize({ width: 1280, height: 900 });
+  await page.evaluate(() => window.scrollTo(0, 0));
   await shoot(page, "17-settings-desktop");
+  await notifications.click();
+  await notifications.evaluate(node => node.scrollIntoView({ block: "start" }));
+  await shoot(page, "17b-notifications-desktop");
   if (eventHref) {
     await page.goto(eventHref);
     await shoot(page, "18-plan-desktop");

@@ -92,8 +92,67 @@ model Membership {
 
   user          User         @relation(fields: [userId], references: [id])
   coupleSpace   CoupleSpace  @relation(fields: [coupleSpaceId], references: [id])
+  notificationPreference NotificationPreference?
+  receivedDeliveries     NotificationDelivery[] @relation("Recipient")
+  initiatedDeliveries    NotificationDelivery[] @relation("Actor")
 
   @@unique([userId, coupleSpaceId])
+}
+
+// Absent rows use the same defaults as the Settings form.
+model NotificationPreference {
+  membershipId    String     @id
+  membership      Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  updatedAt       DateTime   @updatedAt
+  emailEnabled    Boolean
+  newPlans        Boolean
+  planChanges     Boolean
+  responses       Boolean
+  ideas           Boolean
+  comments        Boolean
+  dayBefore       Boolean
+  memoryFollowUps Boolean
+}
+
+// References only. Resolve the email address and private content at delivery time.
+model NotificationDelivery {
+  id           String         @id @default(cuid())
+  createdAt    DateTime       @default(now())
+  membershipId String
+  recipient    Membership     @relation("Recipient", fields: [membershipId], references: [id], onDelete: Cascade)
+  actorId      String?
+  actor        Membership?    @relation("Actor", fields: [actorId], references: [id], onDelete: Cascade)
+  kind         DeliveryKind
+  sourceId     String
+  revision     String
+  status       DeliveryStatus @default(PENDING)
+  attempts     Int            @default(0)
+  availableAt  DateTime       @default(now())
+  sentAt       DateTime?
+
+  @@unique([membershipId, kind, sourceId, revision])
+  @@index([status, availableAt])
+  @@index([actorId])
+}
+
+enum DeliveryKind {
+  PLAN_CREATED
+  PLAN_UPDATED
+  PLAN_CANCELLED
+  PLAN_RESPONSE
+  TIME_SUGGESTED
+  IDEA_SAVED
+  COMMENT_ADDED
+  DAY_BEFORE
+  MEMORY_FOLLOW_UP
+}
+
+enum DeliveryStatus {
+  PENDING
+  PROCESSING
+  SENT
+  SKIPPED
+  FAILED
 }
 
 model Event {

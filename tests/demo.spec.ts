@@ -152,6 +152,9 @@ test.describe("demo sandbox", () => {
     if (process.env.CAPTURE_SCREENS) {
       await page.screenshot({ path: ".screenshots/18-settings-demo.png" });
     }
+    await page.getByText("Notifications", { exact: true }).click();
+    await expect(page.getByText("Duet emails are disabled in the demo.")).toBeVisible();
+    await expect(page.getByRole("switch", { name: "Email me" })).toHaveCount(0);
     await page.getByRole("button", { name: "Exit demo" }).click();
     await expect(page).toHaveURL(/logged-out/);
   });

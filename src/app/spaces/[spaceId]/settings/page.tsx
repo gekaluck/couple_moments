@@ -20,10 +20,13 @@ import {
   sanitizeMemberInitials,
 } from "@/lib/creator-colors";
 import { requireUserId } from "@/lib/current-user";
+import { getPreferences, updatePreference } from "@/lib/notifications/preferences";
+import type { PreferenceKey } from "@/lib/notifications/policy";
 import MutationToast from "@/components/ui/MutationToast";
 import LocalTime from "@/components/time/LocalTime";
 
 import CalendarPreference from "./calendar-preference";
+import NotificationPreferences from "./notification-preferences";
 import InviteCard from "./invite-card";
 import MembershipActions from "./membership-actions";
 import OnboardingSettings from "./onboarding-settings";
@@ -54,7 +57,10 @@ export default async function SettingsPage({ params }: PageProps) {
   // Store for server actions (avoids TypeScript narrowing issues)
   const spaceIdForActions = space.id;
 
-  const members = await listSpaceMembers(space.id);
+  const [members, preferences] = await Promise.all([
+    listSpaceMembers(space.id),
+    getPreferences(userId, space.id),
+  ]);
   const memberVisuals = buildCreatorVisuals(
     members.map((member) => ({
       id: member.userId,
@@ -73,6 +79,13 @@ export default async function SettingsPage({ params }: PageProps) {
     sanitizeMemberColor(currentMember?.color ?? null) ?? currentVisual?.accent.key ?? "amber";
   const creatorUserId = members[0]?.userId ?? null;
   const isCreator = creatorUserId === userId;
+
+  async function saveNotification(key: PreferenceKey, value: boolean) {
+    "use server";
+    const saved = await updatePreference(await requireUserId(), spaceIdForActions, key, value);
+    revalidatePath(`/spaces/${spaceIdForActions}/settings`);
+    return saved;
+  }
 
   async function savePreference(key: "week" | "time", value: string) {
     "use server";
@@ -323,6 +336,7 @@ export default async function SettingsPage({ params }: PageProps) {
             </div>
           </form>
         </SettingsDisclosure>
+        <NotificationPreferences preferences={preferences} demo={space.isDemo} saveAction={saveNotification} />
         <SettingsDisclosure icon={<UsersRound size={19} />} label="Space access" previewValue={isCreator ? "Owner" : "Member"}>
           <MembershipActions
             isCreator={isCreator}

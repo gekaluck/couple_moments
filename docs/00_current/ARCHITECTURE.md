@@ -60,9 +60,16 @@ Main entities:
 - `ExternalAccount`, `ExternalCalendar`, `ExternalAvailabilityBlock`, `ExternalEventLink`
 - Demo flags: `User.isDemo`, `CoupleSpace.isDemo`, `CoupleSpace.demoExpiresAt`
 - `ChangeLogEntry`
-- `Notification` (kept for planned future implementation)
+- `NotificationPreference` and `NotificationDelivery` belong to memberships. The unused event-only `Notification` model remains for backwards compatibility.
 
 ## Key behavior patterns
+
+### Notification preferences and delivery
+
+- Settings reads the signed-in member's preferences and rechecks membership for each change. Defaults live in `src/lib/notifications/policy.ts`. Demo accounts and spaces cannot save or receive notifications.
+- `src/lib/notifications/delivery.ts` provides internal queue operations. A partner action excludes the actor. Scheduled reminders have no actor. Rows store references, not addresses or message bodies. Membership removal cascades to preferences and related deliveries.
+- Enqueue and claim both check preferences. A unique key covers recipient membership, kind, source and revision. Each claim leases the record for five minutes. Attempts are fenced by attempt number and capped at three. Retry delays are one and two minutes.
+- No producer, worker or email provider is connected to this queue yet. Future senders must validate the source against the space and revision, use the delivery ID for provider idempotency and suppress duplicate Google invitations. Account mail and Google sync remain independent.
 
 ### Auth enforcement
 - Server pages call `requireUserId()` and redirect to `/login` when needed.

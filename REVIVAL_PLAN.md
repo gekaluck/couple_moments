@@ -134,6 +134,16 @@ Run as **three iterative 📸/❓ sub-sessions**, each: screenshots → question
 
 ## Phase 4 — Email invites & notifications (branch: `email-invites`)
 
+### Delivery order (2026-12-29)
+
+Split this phase into reviewable PRs. This order supersedes the original single-branch sequence below.
+
+1. Membership preferences and delivery queue on `feat/notification-preferences`. Save choices in Settings. No application events enqueue mail yet.
+2. Connect partner actions and email delivery. Include unsubscribe, delivery monitoring and retries. A time suggestion should produce one response notification even though it is stored as a comment.
+3. Add calendar invitation, update and cancellation messages. Avoid duplicate Google invitations and handle retries after ambiguous provider failures.
+4. Schedule reminders and memory follow-ups. Recheck that the plan still exists and that the scheduled revision is current.
+5. Evaluate web push after testing email on two phones. Passwordless login is independent of this sequence.
+
 ### ⛔ Checkpoint 2 — account/env setup needed from Yevhenii
 
 Everything below is implementable and testable **without** these (dev mode logs emails to console); they gate production sending only:
@@ -159,14 +169,14 @@ Everything below is implementable and testable **without** these (dev mode logs 
 - New `src/lib/ics-invite.ts` reusing `ical.ts`'s escaping/folding: `METHOD:REQUEST`, stable `UID` = `${event.id}@duet.app` (matches the existing export feed — same event, same UID, calendars deduplicate), `ORGANIZER`/`ATTENDEE` mailto with `PARTSTAT`, `DTSTART;TZID=…`, `SEQUENCE`.
 - Prisma: `icsSequence Int @default(0)` on `Event`; bump on every time/place/title change; `METHOD:CANCEL` + `STATUS:CANCELLED` email on delete.
 - **Timezone prerequisite** (audit F8/F22, the one remaining structural gap): store an IANA timezone on the couple space (settings field, default from creator's browser). Events are already stored as correct instants; the TZID is needed for correct all-day handling and DST-proof display in the invite. ❓ **Decision to confirm:** space-level timezone (recommended for a couple in one city) vs per-user.
-- Dispatch: after event create/update/delete server actions (post-`googleSync`), fire-and-forget with logged failures — email problems must never fail the save (same contract as Google sync).
+- Dispatch after the Google sync outcome is known. Use the delivery queue with stable revision keys. Keep provider failures separate from the plan save. Resolve cancellation details before deleting an event.
 - ❓ **Double-invite rule to decide:** when the organizer has Google Calendar connected with events scope, the partner *already* gets a Google-native invite (attendee push, shipped). Options: (a) suppress the Duet email when a Google invite went out — recommended; (b) always send both; (c) per-user preference.
 
 **4.4 Idea notification emails:** on idea creation, short template (title, note excerpt, who, deep link to `/spaces/[spaceId]/ideas/[ideaId]`) to the partner. Respect preferences; batched digest is out of scope (stub).
 
-**4.5 Notification preferences:**
-- Prisma: `emailNotifications Boolean @default(true)` on `CoupleSpaceMembership` (per-user-per-space); Settings row with toggle. Applies to idea emails + non-invite notifications; calendar invites follow the 4.3 rule.
-- Weekly digest: **stub only** — preference enum includes `WEEKLY_DIGEST` but is disabled in UI with "coming soon"; noted in log. (A digest needs a cron job — Vercel cron is easy but it's new infrastructure; not worth it this cycle.)
+**4.5 Notification preferences**
+- Settings → Your account → Notifications stores personal Duet email choices for this membership. Plans, changes, replies and ideas start selected. Comments, day-before reminders and memory follow-ups start unselected. Turning off email preserves the individual choices.
+- Google Calendar invitations and account emails are independent. Digest and push controls are deferred.
 
 **4.6 Validation & testing:**
 - Unit test (Playwright's test runner or a plain `tsx` script in `tests/`): generated `.ics` has CRLF endings, ≤75-char folded lines, required properties (UID/DTSTAMP/DTSTART/ORGANIZER/ATTENDEE/METHOD/SEQUENCE), correct escaping, TZID present for timed events, VALUE=DATE for all-day.
