@@ -1,3 +1,4 @@
+import { SpaceTimeZone } from "@/components/time/SpaceTimeZone";
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { cookies } from "next/headers";
@@ -67,6 +68,7 @@ export default async function SpaceLayout({ children, params }: LayoutProps) {
   };
 
   return (
+    <SpaceTimeZone value={space.timeZone}>
     <div className="min-h-screen max-md:flex max-md:flex-col max-md:bg-[#fffcf8]">
       <MobileTopBar spaceId={space.id} spaceName={navProps.spaceName} isDemo={space.isDemo} />
       <SpaceNav {...navProps} />
@@ -84,6 +86,7 @@ export default async function SpaceLayout({ children, params }: LayoutProps) {
       </main>
       <BottomTabBar spaceId={space.id} />
     </div>
+    </SpaceTimeZone>
   );
 }
 

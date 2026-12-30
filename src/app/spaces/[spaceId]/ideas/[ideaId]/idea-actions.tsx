@@ -11,18 +11,9 @@ import ConfirmDialog from "@/components/ConfirmDialog";
 import PlaceSearch, { PlaceSelection } from "@/components/places/PlaceSearch";
 import TagInput from "@/components/ui/TagInput";
 import Button from "@/components/ui/Button";
-import {
-  getOffsetMinutesForLocalDateTime,
-  isLocalDateTimeInPast,
-} from "@/lib/date-time";
-
-function getTodayDateString() {
-  const today = new Date();
-  const year = today.getFullYear();
-  const month = String(today.getMonth() + 1).padStart(2, "0");
-  const day = String(today.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
+import { useSpaceTimeZone } from "@/components/time/SpaceTimeZone";
+import { dateKeyInTimeZone } from "@/lib/calendar";
+import { isPastWallTime } from "@/lib/date-time";
 
 export type IdeaDto = {
   id: string;
@@ -72,13 +63,11 @@ export default function IdeaActions({
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
-  const todayStr = getTodayDateString();
+  const timeZone = useSpaceTimeZone();
+  const todayStr = dateKeyInTimeZone(new Date(), timeZone);
   const [scheduleDate, setScheduleDate] = useState(todayStr);
   const [scheduleTime, setScheduleTime] = useState("19:00");
-  const createsMemory = isLocalDateTimeInPast(
-    scheduleDate,
-    scheduleTime || "12:00",
-  );
+  const createsMemory = isPastWallTime(scheduleDate, scheduleTime, timeZone);
   const [editPlace, setEditPlace] = useState<PlaceSelection | null>(
     idea.placeId && idea.placeLat != null && idea.placeLng != null && idea.placeUrl
       ? {
@@ -182,12 +171,8 @@ export default function IdeaActions({
               event.preventDefault();
               const formData = new FormData(event.currentTarget);
               const date = formData.get("date")?.toString() ?? "";
-              const time = formData.get("time")?.toString() || "12:00";
-              const creatingMemory = isLocalDateTimeInPast(date, time);
-              const offsetMinutes = getOffsetMinutesForLocalDateTime(date, time);
-              if (offsetMinutes !== null) {
-                formData.set("timeZoneOffsetStart", offsetMinutes.toString());
-              }
+              const time = formData.get("time")?.toString() ?? "";
+              const creatingMemory = isPastWallTime(date, time, timeZone);
               startTransition(async () => {
                 try {
                   const result = await onSchedule(formData);
@@ -235,7 +220,7 @@ export default function IdeaActions({
               />
             </label>
             <label className="flex flex-col gap-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
-              Time
+              Time · {timeZone.replaceAll("_", " ")}
               <input
                 className="rounded-xl border border-transparent bg-[var(--surface-50)] px-3 py-2 text-sm font-normal normal-case tracking-normal text-[var(--text-primary)] outline-none focus:border-[var(--panel-border)] focus:bg-white"
                 name="time"

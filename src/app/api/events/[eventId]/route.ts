@@ -1,3 +1,4 @@
+import { isDateOnly, parsePlanDate } from "@/lib/space-time";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -14,17 +15,6 @@ import { normalizeTags } from "@/lib/tags";
 type PageProps = {
   params: Promise<{ eventId: string }>;
 };
-
-function parseDate(value: string | null | undefined) {
-  if (!value) {
-    return null;
-  }
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return null;
-  }
-  return parsed;
-}
 
 export async function GET(_request: Request, { params }: PageProps) {
   const auth = await requireApiUserId();
@@ -70,7 +60,7 @@ export async function PUT(request: Request, { params }: PageProps) {
 
   let dateTimeStart: Date | undefined;
   if (parsed.data.dateTimeStart !== undefined) {
-    const parsedDate = parseDate(parsed.data.dateTimeStart);
+    const parsedDate = parsePlanDate(parsed.data.dateTimeStart, existing.coupleSpace.timeZone);
     if (!parsedDate) {
       return badRequest("dateTimeStart must be a valid ISO date.");
     }
@@ -79,7 +69,7 @@ export async function PUT(request: Request, { params }: PageProps) {
 
   let dateTimeEnd: Date | undefined;
   if (parsed.data.dateTimeEnd !== undefined) {
-    const parsedDate = parseDate(parsed.data.dateTimeEnd);
+    const parsedDate = parsePlanDate(parsed.data.dateTimeEnd, existing.coupleSpace.timeZone);
     if (!parsedDate) {
       return badRequest("dateTimeEnd must be a valid ISO date.");
     }
@@ -87,22 +77,15 @@ export async function PUT(request: Request, { params }: PageProps) {
   }
 
   const event = await updateEvent(eventId, userId, {
+    expectedTimeZone: existing.coupleSpace.timeZone,
+    timeIsSet: parsed.data.dateTimeStart ? !isDateOnly(parsed.data.dateTimeStart) : undefined,
     title: parsed.data.title?.trim(),
     description: parsed.data.description ?? undefined,
     dateTimeStart,
     dateTimeEnd,
     tags: parsed.data.tags !== undefined ? normalizeTags(parsed.data.tags) : undefined,
   });
-  const googleSyncResult = await updateGoogleCalendarEvent(event.id, {
-    id: event.id,
-    title: event.title,
-    description: event.description,
-    dateTimeStart: event.dateTimeStart,
-    dateTimeEnd: event.dateTimeEnd,
-    timeIsSet: event.timeIsSet,
-    placeName: event.placeName,
-    placeAddress: event.placeAddress,
-  });
+  const googleSyncResult = await updateGoogleCalendarEvent(event.id, event);
   const googleSync =
     googleSyncResult.code === "NOT_SYNCED"
       ? { attempted: false, success: true as const }

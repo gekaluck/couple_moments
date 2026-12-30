@@ -8,7 +8,8 @@ import { LogOut } from "lucide-react";
 
 import type { CalendarTimeFormat } from "@/lib/calendar";
 import LocalTime from "@/components/time/LocalTime";
-import { isSameLocalCalendarDay } from "@/lib/date-time";
+import { useSpaceTimeZone } from "@/components/time/SpaceTimeZone";
+import { dateKeyInTimeZone } from "@/lib/calendar";
 
 type NavItem = {
   id: string;
@@ -49,13 +50,13 @@ export default function SpaceNav({
   const createMenuRef = useRef<HTMLDivElement | null>(null);
   const createButtonRef = useRef<HTMLButtonElement | null>(null);
   const createItemRefs = useRef<Array<HTMLAnchorElement | null>>([]);
-  const today = new Date();
-  const todayKey = `${today.getFullYear()}-${`${today.getMonth() + 1}`.padStart(2, "0")}-${`${today.getDate()}`.padStart(2, "0")}`;
-  const monthParam = `${today.getFullYear()}-${`${today.getMonth() + 1}`.padStart(2, "0")}`;
+  const timeZone = useSpaceTimeZone();
+  const todayKey = dateKeyInTimeZone(new Date(), timeZone);
+  const monthParam = todayKey.slice(0, 7);
   const truncate = (value: string, maxLength: number) =>
     value.length <= maxLength ? value : `${value.slice(0, maxLength - 1)}...`;
   const todaysEvents = todaySummaryEvents.filter((event) =>
-    isSameLocalCalendarDay(new Date(event.dateTimeStartIso), today),
+    dateKeyInTimeZone(new Date(event.dateTimeStartIso), timeZone) === todayKey,
   );
   const todaySummary = (() => {
     if (todaysEvents.length === 1) {
@@ -179,7 +180,7 @@ export default function SpaceNav({
                 >
                   <LocalTime
                     className="text-[var(--text-muted)]"
-                    options={{ month: "short", day: "numeric" }}
+                    options={{ timeZone, month: "short", day: "numeric" }}
                     value={todayDateIso}
                   />
                   <span className="text-[var(--text-tertiary)]">·</span>
@@ -195,7 +196,7 @@ export default function SpaceNav({
                       <>
                         {" at "}
                         <LocalTime
-                          options={{ hour: "numeric", minute: "2-digit" }}
+                          options={{ timeZone, hour: "numeric", minute: "2-digit" }}
                           timeFormat={timeFormat}
                           value={todaySummary.eventStartAt}
                         />

@@ -140,7 +140,7 @@ Split this phase into reviewable PRs. This order supersedes the original single-
 
 1. Membership preferences and delivery queue on `feat/notification-preferences`. Save choices in Settings.
 2. Partner mail on `feat/partner-emails` connects partner actions, branded email, login return links, unsubscribe and retry handling. Delivery requires explicit production configuration. See [deployment](docs/00_current/DEPLOYMENT.md).
-3. Add calendar invitation, update and cancellation messages. Avoid duplicate Google invitations and handle retries after ambiguous provider failures.
+3. Calendar invitations on `feat/calendar-invitations` include updates, cancellations, configurable space time zones and Google invite suppression. Live client checks are in the rollout plan.
 4. Schedule reminders and memory follow-ups. Recheck that the plan still exists and that the scheduled revision is current.
 5. Evaluate web push after testing email on two phones. Passwordless login is independent of this sequence.
 
@@ -167,11 +167,8 @@ Use captured requests in tests. These settings gate production delivery.
 - ❓ **Question:** should invite emails to a not-yet-registered partner embed a magic link that both creates the account *and* joins the space (replacing the manual invite code for the email path)? (Recommended — it's the zero-friction join story.)
 
 **4.3 Event invite emails with `.ics`:**
-- New `src/lib/ics-invite.ts` reusing `ical.ts`'s escaping/folding: `METHOD:REQUEST`, stable `UID` = `${event.id}@duet.app` (matches the existing export feed — same event, same UID, calendars deduplicate), `ORGANIZER`/`ATTENDEE` mailto with `PARTSTAT`, `DTSTART;TZID=…`, `SEQUENCE`.
-- Prisma: `icsSequence Int @default(0)` on `Event`; bump on every time/place/title change; `METHOD:CANCEL` + `STATUS:CANCELLED` email on delete.
-- **Timezone prerequisite** (audit F8/F22, the one remaining structural gap): store an IANA timezone on the couple space (settings field, default from creator's browser). Events are already stored as correct instants; the TZID is needed for correct all-day handling and DST-proof display in the invite. ❓ **Decision to confirm:** space-level timezone (recommended for a couple in one city) vs per-user.
-- Dispatch after the Google sync outcome is known. Use the delivery queue with stable revision keys. Keep provider failures separate from the plan save. Resolve cancellation details before deleting an event.
-- ❓ **Double-invite rule to decide:** when the organizer has Google Calendar connected with events scope, the partner *already* gets a Google-native invite (attendee push, shipped). Options: (a) suppress the Duet email when a Google invite went out — recommended; (b) always send both; (c) per-user preference.
+- Implemented with the existing Resend message and preferences. Duet sends a single calendar attachment for a new plan, a calendar edit or a cancellation outside Google.
+- The shared zone is configured under Settings → Calendar. Timed invites use UTC instants and date-only events use the scheduled local dates. See [decisions](docs/00_current/DECISIONS.md) for retry and duplicate handling.
 
 **4.4 Idea notification emails:** on idea creation, short template (title, note excerpt, who, deep link to `/spaces/[spaceId]/ideas/[ideaId]`) to the partner. Respect preferences; batched digest is out of scope (stub).
 

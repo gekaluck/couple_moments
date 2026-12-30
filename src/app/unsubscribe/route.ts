@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { unsubscribeSecret } from "../../lib/notifications/config";
 import { verifyUnsubscribe } from "../../lib/notifications/unsubscribe";
 import { defaultPreferences } from "../../lib/notifications/policy";
@@ -54,7 +55,7 @@ export async function POST(request: Request) {
         update: { emailEnabled: false },
       }),
       prisma.notificationDelivery.updateMany({
-        where: { membershipId, status: "PENDING" }, data: { status: "SKIPPED" },
+        where: { membershipId, status: "PENDING" }, data: { status: "SKIPPED", cancellation: Prisma.DbNull },
       }),
     ]);
   }

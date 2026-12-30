@@ -1,3 +1,4 @@
+import { isDateOnly, parsePlanDate } from "@/lib/space-time";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -84,10 +85,10 @@ export async function POST(request: Request, { params }: PageProps) {
   }
 
   const title = parsed.data.title;
-  const dateTimeStart = parseDate(parsed.data.dateTimeStart);
+  const dateTimeStart = parsePlanDate(parsed.data.dateTimeStart, space.timeZone);
   const dateTimeEnd =
     parsed.data.dateTimeEnd !== undefined
-      ? parseDate(parsed.data.dateTimeEnd)
+      ? parsePlanDate(parsed.data.dateTimeEnd, space.timeZone)
       : null;
 
   if (!dateTimeStart) {
@@ -99,6 +100,9 @@ export async function POST(request: Request, { params }: PageProps) {
   }
 
   const event = await createEventForSpace(spaceId, userId, {
+    addToGoogleCalendar: parsed.data.addToGoogleCalendar === true || parsed.data.addToGoogleCalendar === "true",
+    expectedTimeZone: space.timeZone,
+    timeIsSet: !isDateOnly(parsed.data.dateTimeStart),
     title,
     description: parsed.data.description?.trim() || null,
     dateTimeStart,
@@ -108,7 +112,6 @@ export async function POST(request: Request, { params }: PageProps) {
   });
 
   // Sync to Google Calendar if requested
-  const addToGoogle = parsed.data.addToGoogleCalendar === true || parsed.data.addToGoogleCalendar === "true";
   let googleCalendarSynced = false;
   let googleSync:
     | {
@@ -119,7 +122,7 @@ export async function POST(request: Request, { params }: PageProps) {
       }
     | undefined;
 
-  const syncResult = await announcePlan(event, addToGoogle);
+  const syncResult = await announcePlan(event);
   if (syncResult) {
     googleCalendarSynced = syncResult.success;
     googleSync = {

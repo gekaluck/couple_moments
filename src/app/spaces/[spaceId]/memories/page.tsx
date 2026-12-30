@@ -2,10 +2,8 @@ import { redirect } from "next/navigation";
 
 import { getCoupleSpaceForUser } from "@/lib/couple-spaces";
 import { requireUserId } from "@/lib/current-user";
-import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
-import { dateKeyInTimeZone, resolveCalendarTimeZone } from "@/lib/calendar";
-import CalendarTimeZoneSync from "@/components/calendar/CalendarTimeZoneSync";
+import { dateKeyInTimeZone } from "@/lib/calendar";
 import { listSpaceMembers } from "@/lib/couple-spaces";
 import { prisma } from "@/lib/prisma";
 import { toggleEventReaction, listEventsForSpace } from "@/lib/events";
@@ -50,7 +48,7 @@ export default async function MemoriesPage({ params }: PageProps) {
     timeframe: "past",
     includePhotos: true,
   });
-  const zone = resolveCalendarTimeZone((await cookies()).get("cm_time_zone")?.value);
+  const zone = space.timeZone;
   const today = dateKeyInTimeZone(new Date(), zone);
   const favorites = await prisma.reaction.findMany({
     where: { targetType: "EVENT", targetId: { in: memories.map(m => m.id) }, userId, emoji: "❤️" },
@@ -63,7 +61,7 @@ export default async function MemoriesPage({ params }: PageProps) {
     return {
       id: event.id,
       title: event.title,
-      day: dateKeyInTimeZone(event.dateTimeStart, zone),
+      day: dateKeyInTimeZone(event.dateTimeStart, event.timeIsSet ? zone : event.timeZone),
       count: event.photos?.length ?? 0,
       favorite: liked.has(event.id),
       description: event.description,
@@ -103,7 +101,6 @@ export default async function MemoriesPage({ params }: PageProps) {
 
   return (
     <>
-      <CalendarTimeZoneSync serverTimeZone={zone} />
       <MemoriesClient memories={memoriesForClient} spaceId={space.id} onFavorite={toggleFavorite}
         highlight={feature ? {
           event: feature,

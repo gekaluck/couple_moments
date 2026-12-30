@@ -1,3 +1,4 @@
+import SpaceZoneSetting from "./space-time-zone";
 import { partnerMailConfig } from "@/lib/notifications/config";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
@@ -10,6 +11,7 @@ import {
   listSpaceMembers,
   removePartnerMembership,
   updateCoupleSpaceName,
+  updateSpaceTimeZone,
   updateMembershipAppearance,
 } from "@/lib/couple-spaces";
 import {
@@ -80,6 +82,12 @@ export default async function SettingsPage({ params }: PageProps) {
     sanitizeMemberColor(currentMember?.color ?? null) ?? currentVisual?.accent.key ?? "amber";
   const creatorUserId = members[0]?.userId ?? null;
   const isCreator = creatorUserId === userId;
+
+  async function saveZone(zone: string) {
+    "use server";
+    await updateSpaceTimeZone(spaceIdForActions, await requireUserId(), zone);
+    revalidatePath(`/spaces/${spaceIdForActions}`, "layout");
+  }
 
   async function saveNotification(key: PreferenceKey, value: boolean) {
     "use server";
@@ -249,6 +257,8 @@ export default async function SettingsPage({ params }: PageProps) {
       <h2 className={heading}>Calendar</h2>
       <div className={group}>
         <GoogleCalendarSettings demo={space.isDemo} partnerName={partnerVisual?.displayName} />
+        <SpaceZoneSetting key={space.id} value={space.timeZone} saveAction={saveZone}
+          zones={Array.from(new Set(["UTC", ...Intl.supportedValuesOf("timeZone"), space.timeZone]))} />
         <CalendarPreference icon={<CalendarRange size={19} />} label="Week starts on"
           value={calendarWeekStart} options={{ sunday: "Sunday", monday: "Monday" }}
           saveAction={savePreference.bind(null, "week")} />

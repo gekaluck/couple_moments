@@ -1,3 +1,4 @@
+import { validSpaceZone } from "./space-time";
 import crypto from "crypto";
 
 import { prisma } from "./prisma";
@@ -60,6 +61,7 @@ export async function listCoupleSpacesForUser(userId: string) {
 export async function createCoupleSpaceForUser(
   userId: string,
   name: string | null,
+  timeZone?: string,
 ) {
   for (let attempt = 0; attempt < INVITE_ATTEMPTS; attempt += 1) {
     const inviteCode = createInviteCode();
@@ -67,6 +69,7 @@ export async function createCoupleSpaceForUser(
       return await prisma.coupleSpace.create({
         data: {
           name: name?.trim() || null,
+          timeZone: validSpaceZone(timeZone) ? timeZone : "UTC",
           inviteCode,
           memberships: {
             create: {
@@ -101,6 +104,15 @@ export async function getCoupleSpaceForUser(spaceId: string, userId: string) {
       },
     },
   });
+}
+
+export async function updateSpaceTimeZone(spaceId: string, userId: string, timeZone: string) {
+  if (!validSpaceZone(timeZone)) throw new Error("Invalid time zone");
+  const result = await prisma.coupleSpace.updateMany({
+    where: { id: spaceId, memberships: { some: { userId } } },
+    data: { timeZone },
+  });
+  if (!result.count) throw new Error("Not authorized");
 }
 
 export async function updateCoupleSpaceName(

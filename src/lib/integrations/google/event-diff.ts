@@ -1,6 +1,20 @@
+import { allDayDates, endInstant, type Schedule } from "../../ical";
+
+export function googleSchedule(event: Schedule) {
+  if (!event.timeIsSet) {
+    const dates = allDayDates(event);
+    return { start: { date: dates.start }, end: { date: dates.end } };
+  }
+  return {
+    start: { dateTime: event.dateTimeStart.toISOString(), timeZone: event.timeZone },
+    end: { dateTime: endInstant(event).toISOString(), timeZone: event.timeZone },
+  };
+}
+
 export type GoogleEventDateTimeLike = {
   date?: string | null;
   dateTime?: string | null;
+  timeZone?: string | null;
 };
 
 export type GoogleEventAttendeeLike = {
