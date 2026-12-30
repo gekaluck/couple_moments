@@ -5,6 +5,7 @@ This is the single source of truth; `CLAUDE.md` only imports it.
 
 ## Start here
 - Read `docs/00_current/READ_THIS_FIRST.md` first. It gives the read order: CONTEXT → ARCHITECTURE → DECISIONS → `/REVIVAL_PLAN.md` (the active plan) → rollout_plan.
+- Then read [PRODUCT.md](PRODUCT.md) for Duet's purpose, partner roles, product priorities and evaluation criteria. Treat proposed experiments as context, not implementation requests.
 - Ignore `docs/90_archive` for current-state decisions unless explicitly asked.
 
 ## Rules
