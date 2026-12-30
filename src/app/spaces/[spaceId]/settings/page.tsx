@@ -1,3 +1,4 @@
+import { partnerMailConfig } from "@/lib/notifications/config";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
@@ -336,7 +337,7 @@ export default async function SettingsPage({ params }: PageProps) {
             </div>
           </form>
         </SettingsDisclosure>
-        <NotificationPreferences preferences={preferences} demo={space.isDemo} saveAction={saveNotification} />
+        <NotificationPreferences live={!!partnerMailConfig()} preferences={preferences} demo={space.isDemo} saveAction={saveNotification} />
         <SettingsDisclosure icon={<UsersRound size={19} />} label="Space access" previewValue={isCreator ? "Owner" : "Member"}>
           <MembershipActions
             isCreator={isCreator}

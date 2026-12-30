@@ -1,6 +1,6 @@
 import crypto from "crypto";
 
-import { prisma } from "@/lib/prisma";
+import { prisma } from "./prisma";
 
 export type SpaceMember = {
   id: string;

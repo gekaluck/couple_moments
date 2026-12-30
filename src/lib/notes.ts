@@ -1,6 +1,7 @@
-import { prisma } from "@/lib/prisma";
-import { createChangeLogEntry } from "@/lib/change-log";
-import { getCoupleSpaceForUser } from "@/lib/couple-spaces";
+import { notifyPartner } from "./notifications/notify";
+import { prisma } from "./prisma";
+import { createChangeLogEntry } from "./change-log";
+import { getCoupleSpaceForUser } from "./couple-spaces";
 
 type NoteKind = "MANUAL" | "EVENT_COMMENT" | "IDEA_COMMENT";
 type NoteParentType = "EVENT" | "IDEA";
@@ -62,6 +63,7 @@ export async function createNoteForSpace(params: {
   userId: string;
   body: string;
   kind: NoteKind;
+  timeSuggestion?: boolean;
   parentType?: NoteParentType | null;
   parentId?: string | null;
   replyToNoteId?: string | null;
@@ -90,6 +92,10 @@ export async function createNoteForSpace(params: {
     summary: "Note added.",
   });
 
+  if (note.kind !== "MANUAL" && note.parentId) {
+    await notifyPartner(params.timeSuggestion ? "TIME_SUGGESTED" : "COMMENT_ADDED",
+      params.spaceId, params.userId, note.id, note.updatedAt.toISOString());
+  }
   return note;
 }
 

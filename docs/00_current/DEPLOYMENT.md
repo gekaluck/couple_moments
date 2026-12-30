@@ -58,6 +58,23 @@ domains, enable the Places library, and set a conservative usage quota. The
 demo stores Place IDs only and requests photo URLs at render time; missing or
 blocked photo requests fall back to the app's standard cover.
 
+### Partner email
+
+Delivery is off by default. Configure these variables for Vercel Production only. Password reset already uses the same Resend sender and app URL.
+
+```bash
+RESEND_API_KEY=...
+RESEND_FROM_EMAIL=...                  # verified sender, e.g. Duet <updates@example.com>
+NEXT_PUBLIC_APP_URL=https://<your-domain>
+NOTIFICATION_UNSUBSCRIBE_SECRET=...    # separate random secret, at least 32 characters
+CRON_SECRET=...                        # also used by demo cleanup
+PARTNER_EMAILS_ENABLED=false
+```
+
+Keep the unsubscribe secret stable. Rotation invalidates links in old messages. Check that email click tracking is off for signed links. Only set `PARTNER_EMAILS_ENABLED=true` when ready to notify members with selected topics, including existing members on defaults. The worker also requires `VERCEL_ENV=production`. Disabling the flag stops new deliveries and leaves unsubscribe available. No backlog is created for actions while disabled.
+
+The daily fallback runs at 12:30 UTC. A retry becomes eligible after one or two minutes and runs on the next drain, which may be the daily fallback. Inspect aggregate counts by kind/status in `NotificationDelivery` and the `[partner-mail]` logs. SENT means provider acceptance. Check Resend separately for bounces. Avoid logging bodies, addresses and unsubscribe URLs.
+
 ## 2) Build and migrate
 
 ```bash

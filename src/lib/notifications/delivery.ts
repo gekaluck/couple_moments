@@ -37,27 +37,28 @@ export async function queueEmails(change: Change) {
   return result.count;
 }
 
-const maxAttempts = 3;
+export const maxAttempts = 3;
 const leaseMs = 5 * 60_000;
 
 type Claim = Pick<NotificationDelivery, "id" | "attempts">;
 
 // Delivery providers should also use the row ID as their idempotency key.
 // Expired leases allow recovery if a worker stops before recording the outcome.
-export async function claimNextEmail(now = new Date()) {
+export async function claimNextEmail(now = new Date(), partnerOnly = false) {
   // Consume muted and expired rows as well as races with other workers.
   // An empty queue is the only reason to stop looking for work.
   let result;
   do {
-    result = await tryClaim(now);
+    result = await tryClaim(now, partnerOnly);
   } while (result === undefined);
   return result;
 }
 
-async function tryClaim(now: Date) {
+async function tryClaim(now: Date, partnerOnly: boolean) {
   const due: Prisma.NotificationDeliveryWhereInput = {
     status: { in: ["PENDING", "PROCESSING"] },
     availableAt: { lte: now },
+    ...(partnerOnly && { actorId: { not: null } }),
   };
   return prisma.$transaction(async tx => {
     const row = await tx.notificationDelivery.findFirst({
@@ -91,6 +92,7 @@ async function tryClaim(now: Date) {
     if (!claimed.count) return undefined;
     return {
       id, kind, attempts: attempts + 1, sourceId: row.sourceId, revision: row.revision,
+      membershipId: row.membershipId, createdAt: row.createdAt,
       userId: recipient.userId, spaceId: recipient.coupleSpaceId, actorMembershipId: row.actorId,
     };
   });

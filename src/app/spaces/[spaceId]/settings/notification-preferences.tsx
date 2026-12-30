@@ -18,10 +18,11 @@ const topics: Record<Topic, string> = {
 type Props = {
   preferences: Preferences;
   demo: boolean;
+  live: boolean;
   saveAction: (key: PreferenceKey, enabled: boolean) => Promise<Preferences>;
 };
 
-export default function NotificationPreferences({ preferences, demo, saveAction }: Props) {
+export default function NotificationPreferences({ preferences, demo, live, saveAction }: Props) {
   const [values, setValues] = useState(preferences);
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const pending = status === "saving";
@@ -66,8 +67,10 @@ export default function NotificationPreferences({ preferences, demo, saveAction 
         <p className="text-[#776257]">Duet emails are disabled in the demo.</p>
       ) : (
         <>
-          <p className="rounded-xl bg-[#fff5ec] px-3 py-2.5 text-[13px] leading-5 text-[#725b51]">
-            Choose what you’d like to receive in this space. Duet emails haven’t launched yet.
+          <p id="notifications" className="scroll-mt-24 rounded-xl bg-[#fff5ec] px-3 py-2.5 text-[13px] leading-5 text-[#725b51]">
+            {live
+              ? "Choose which updates you get from your partner. Reminders are coming later."
+              : "Your choices are saved here. This version of Duet won’t send partner emails."}
           </p>
           {toggle("emailEnabled", "Email me")}
           <div className="divide-y divide-[#f1e6df] border-y border-[#f1e6df]">

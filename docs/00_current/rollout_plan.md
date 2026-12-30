@@ -13,7 +13,13 @@ Private beta, live on Vercel with real usage. **The active delivery plan is `/RE
 - Apply `20261229150000_notification_preferences` before serving the new Settings page. This adds tables and enum types without backfilling existing accounts.
 - Run `tests/notifications.spec.ts` against disposable Postgres. Verify per-member and per-space isolation, save failures, opt-outs, deduplication, concurrent claims, retries, demo suppression and membership removal.
 - Review `16b-notifications-360` and `17b-notifications-desktop` from the screenshot harness. Check that muting email preserves topic choices on both devices.
-- No partner emails, calendar attachments or reminders are dispatched in this step. Before enabling delivery, test unsubscribe, Google invite suppression and stale or cancelled plans using test recipients.
+
+## Partner email
+
+- Run the notification spec on disposable Postgres. Capture outbound requests locally. Verify a signed-out link returns to the item, both partners can initiate actions, a Google invitation suppresses Duet mail, and a time suggestion generates one reply.
+- Check the 360px email, unsubscribe page and Settings screenshots. Verify scanner GETs cannot mute an account. Confirm the signed POST affects just one membership and preserves its topic choices.
+- Before enabling production, review the defaults with beta members and configure the sender, app origin, cron and signing secret in DEPLOYMENT.md. Confirm the domain is verified. Previews cannot deliver mail.
+- Once authorized for live testing, use two consenting accounts. Verify inbox placement, display, login return, opt-out and re-enable. Check provider failures and stale deliveries. Calendar attachments and scheduled reminders remain future work.
 
 ## Mobile Home and Memories verification
 

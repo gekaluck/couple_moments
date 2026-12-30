@@ -105,6 +105,12 @@ Store Duet email preferences per membership so they apply across devices and rem
 
 The existing reminder record requires an event and cannot represent ideas or retain a cancellation after event deletion. Introduce an additive delivery table with stable source IDs, revisions and bounded retry state. Keep it disconnected from live actions until a sender, unsubscribe flow and duplicate-invitation policy are in place.
 
+## 2026-12-29 - Partner email without calendar access
+
+Use the existing Resend integration and durable queue for partner updates. Keep providers off in previews and require an explicit production switch. An unavailable worker must not fail a saved plan. The daily fallback keeps the scheduler small, so retries may wait when the app is quiet.
+
+Let Google handle linked plan changes and cancellations. Send Duet creation mail when Google was skipped or could not start because there is no account or primary calendar. Suppress it after success or uncertain sync results to avoid duplicate invitations. A partner’s own calendar connection is irrelevant. Until calendar time zones and cancellation payloads are handled, show plan times in Duet and link cancellation notices to Home.
+
 ## Links
 - READ_THIS_FIRST.md
 - docs/00_current/ARCHITECTURE.md

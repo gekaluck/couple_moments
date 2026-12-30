@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 };
 
 export default function PrivacyPolicyPage() {
-  const lastUpdated = "February 11, 2026";
+  const lastUpdated = "December 29, 2026";
 
   return (
     <main className="mx-auto min-h-screen max-w-3xl px-6 py-12">
@@ -109,7 +109,7 @@ export default function PrivacyPolicyPage() {
             <li>Authenticate your account and keep it secure</li>
             <li>Sync your events with Google Calendar (if connected)</li>
             <li>Enable collaboration with your partner in shared spaces</li>
-            <li>Send important service-related notifications</li>
+            <li>Send account emails and partner updates. You can change partner updates in Settings or unsubscribe from an email.</li>
             <li>Improve and develop new features</li>
           </ul>
         </section>
@@ -154,6 +154,9 @@ export default function PrivacyPolicyPage() {
             </li>
             <li>
               <strong>Neon</strong>: Database storage
+            </li>
+            <li>
+              <strong>Resend</strong> delivers email. Partner updates can include a display name, an idea or plan title, a short idea description or a suggested time.
             </li>
             <li>
               <strong>Sentry</strong>: Error tracking and performance monitoring

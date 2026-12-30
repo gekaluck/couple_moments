@@ -1,21 +1,22 @@
+import { notifyPartner } from "./notifications/notify";
 import type { LookupAddress } from "node:dns";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
 import { Prisma } from "@prisma/client";
-import { prisma } from "@/lib/prisma";
-import { createChangeLogEntry } from "@/lib/change-log";
-import { createNoteForSpace } from "@/lib/notes";
-import { serializeTags } from "@/lib/tags";
-import { getCoupleSpaceForUser } from "@/lib/couple-spaces";
-import { sanitizeHttpUrl } from "@/lib/parsers";
+import { prisma } from "./prisma";
+import { createChangeLogEntry } from "./change-log";
+import { createNoteForSpace } from "./notes";
+import { serializeTags } from "./tags";
+import { getCoupleSpaceForUser } from "./couple-spaces";
+import { sanitizeHttpUrl } from "./parsers";
 import {
   isCloudinaryAssetUrl,
   isSupportedImageFile,
   isSupportedImagePath,
   MAX_EVENT_PHOTOS,
   MAX_EVENT_PHOTO_FILE_SIZE_BYTES,
-} from "@/lib/event-photos";
+} from "./event-photos";
 
 const PHOTO_VALIDATION_TIMEOUT_MS = 5000;
 const PHOTO_UPLOAD_TIMEOUT_MS = 30000;
@@ -310,6 +311,7 @@ export async function updateEvent(
   const event = await prisma.event.update({
     where: { id: eventId },
     data,
+    include: { externalEventLink: { select: { id: true } } },
   });
 
   await createChangeLogEntry({
@@ -321,7 +323,16 @@ export async function updateEvent(
     summary: "Event updated.",
   });
 
-  return event;
+  const { externalEventLink, ...saved } = event;
+  const changed = existing.title !== saved.title || existing.description !== saved.description ||
+    existing.dateTimeStart.getTime() !== saved.dateTimeStart.getTime() ||
+    existing.dateTimeEnd?.getTime() !== saved.dateTimeEnd?.getTime() ||
+    existing.timeIsSet !== saved.timeIsSet || existing.placeName !== saved.placeName ||
+    existing.placeAddress !== saved.placeAddress;
+  if (changed && !externalEventLink && saved.type === "PLANNED" && saved.dateTimeStart >= new Date()) {
+    await notifyPartner("PLAN_UPDATED", saved.coupleSpaceId, userId, saved.id, saved.updatedAt.toISOString());
+  }
+  return saved;
 }
 
 export async function deleteEvent(eventId: string, userId: string) {
@@ -333,6 +344,7 @@ export async function deleteEvent(eventId: string, userId: string) {
     select: {
       id: true,
       originIdeaId: true,
+      externalEventLink: { select: { id: true } },
       coupleSpaceId: true,
     },
   });
@@ -381,7 +393,7 @@ export async function deleteEvent(eventId: string, userId: string) {
     where: { id: eventId },
   });
 
-  await createChangeLogEntry({
+  const deletion = await createChangeLogEntry({
     coupleSpaceId: event.coupleSpaceId,
     entityType: "EVENT",
     entityId: event.id,
@@ -389,6 +401,9 @@ export async function deleteEvent(eventId: string, userId: string) {
     changeType: "DELETE",
     summary: "Event deleted.",
   });
+  if (!existing.externalEventLink && event.type === "PLANNED" && event.dateTimeStart >= new Date()) {
+    await notifyPartner("PLAN_CANCELLED", event.coupleSpaceId, userId, event.id, deletion.id);
+  }
 
   return event;
 }
@@ -893,6 +908,7 @@ export async function createEventComment(
   eventId: string,
   userId: string,
   content: string,
+  options?: { timeSuggestion: boolean },
 ) {
   const event = await prisma.event.findFirst({
     where: {
@@ -908,6 +924,7 @@ export async function createEventComment(
     spaceId: event.coupleSpaceId,
     userId,
     body: content,
+    timeSuggestion: options?.timeSuggestion,
     kind: "EVENT_COMMENT",
     parentType: "EVENT",
     parentId: eventId,
@@ -963,7 +980,7 @@ export async function toggleEventReaction(
     return { removed: true };
   }
 
-  await prisma.reaction.create({
+  const reaction = await prisma.reaction.create({
     data: {
       targetType: "EVENT",
       targetId: eventId,
@@ -972,6 +989,9 @@ export async function toggleEventReaction(
     },
   });
 
+  if (emoji === "✅" && userId !== event.createdByUserId && event.dateTimeStart >= new Date()) {
+    await notifyPartner("PLAN_RESPONSE", event.coupleSpaceId, userId, event.id, reaction.id);
+  }
   return { removed: false };
 }
 

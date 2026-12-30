@@ -1,3 +1,4 @@
+import { announcePlan } from "@/lib/notifications/announce-plan";
 import { DetailCover, PlaceDetails, StoryDescription } from "@/components/mobile/DetailStory";
 import { Initial } from "@/components/mobile/StoryMeta";
 import { redirect } from "next/navigation";
@@ -17,7 +18,6 @@ import {
 import { deleteNote } from "@/lib/notes";
 import { normalizeTags, parseTags } from "@/lib/tags";
 import {
-  createGoogleCalendarEvent,
   hasGoogleCalendarWithEventsScope,
 } from "@/lib/integrations/google/events";
 import { parseLocalDateTime, parseOffsetMinutes } from "@/lib/date-time";
@@ -170,17 +170,8 @@ export default async function IdeaDetailPage({ params, searchParams }: PageProps
 
     revalidatePath(`/spaces/${spaceIdForActions}/calendar`);
 
-    if (addToGoogleCalendar) {
-      const syncResult = await createGoogleCalendarEvent(currentUserId, {
-        id: event.id,
-        title: event.title,
-        description: event.description,
-        dateTimeStart: event.dateTimeStart,
-        dateTimeEnd: event.dateTimeEnd,
-        timeIsSet: event.timeIsSet,
-        placeName: event.placeName,
-        placeAddress: event.placeAddress,
-      });
+    const syncResult = await announcePlan(event, addToGoogleCalendar);
+    if (syncResult) {
       return {
         eventId: event.id,
         googleSync: {

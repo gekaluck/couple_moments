@@ -138,18 +138,19 @@ Run as **three iterative 📸/❓ sub-sessions**, each: screenshots → question
 
 Split this phase into reviewable PRs. This order supersedes the original single-branch sequence below.
 
-1. Membership preferences and delivery queue on `feat/notification-preferences`. Save choices in Settings. No application events enqueue mail yet.
-2. Connect partner actions and email delivery. Include unsubscribe, delivery monitoring and retries. A time suggestion should produce one response notification even though it is stored as a comment.
+1. Membership preferences and delivery queue on `feat/notification-preferences`. Save choices in Settings.
+2. Partner mail on `feat/partner-emails` connects partner actions, branded email, login return links, unsubscribe and retry handling. Delivery requires explicit production configuration. See [deployment](docs/00_current/DEPLOYMENT.md).
 3. Add calendar invitation, update and cancellation messages. Avoid duplicate Google invitations and handle retries after ambiguous provider failures.
 4. Schedule reminders and memory follow-ups. Recheck that the plan still exists and that the scheduled revision is current.
 5. Evaluate web push after testing email on two phones. Passwordless login is independent of this sequence.
 
 ### ⛔ Checkpoint 2 — account/env setup needed from Yevhenii
 
-Everything below is implementable and testable **without** these (dev mode logs emails to console); they gate production sending only:
+Use captured requests in tests. These settings gate production delivery.
 1. Resend account + **API key** → `RESEND_API_KEY` (Vercel env).
 2. **Verified sending domain** in Resend (or use Resend's shared test domain short-term) → `RESEND_FROM_EMAIL`, e.g. `Duet <invites@yourdomain>`.
 3. Confirm `NEXT_PUBLIC_APP_URL` is set to the production URL (already required by password reset).
+4. Configure `NOTIFICATION_UNSUBSCRIBE_SECRET` and `CRON_SECRET` before enabling `PARTNER_EMAILS_ENABLED` in production.
 
 ### Implementation plan
 

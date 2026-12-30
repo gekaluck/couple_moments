@@ -1,10 +1,11 @@
+import { notifyPartner } from "./notifications/notify";
 import { Prisma } from "@prisma/client";
-import { prisma } from "@/lib/prisma";
-import { createChangeLogEntry } from "@/lib/change-log";
-import { createNoteForSpace } from "@/lib/notes";
-import { serializeTags } from "@/lib/tags";
-import { getCoupleSpaceForUser } from "@/lib/couple-spaces";
-import { sanitizeHttpUrl } from "@/lib/parsers";
+import { prisma } from "./prisma";
+import { createChangeLogEntry } from "./change-log";
+import { createNoteForSpace } from "./notes";
+import { serializeTags } from "./tags";
+import { getCoupleSpaceForUser } from "./couple-spaces";
+import { sanitizeHttpUrl } from "./parsers";
 
 type IdeaStatus = "NEW" | "PLANNED" | "DONE";
 
@@ -96,6 +97,7 @@ export async function createIdeaForSpace(
     summary: "Idea created.",
   });
 
+  await notifyPartner("IDEA_SAVED", spaceId, userId, idea.id, idea.createdAt.toISOString());
   return idea;
 }
 
