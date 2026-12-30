@@ -87,4 +87,8 @@ The mobile calendar now leads with the next plan, a lightweight week strip and a
 
 ## Phase 4 — Email invites & notifications
 
-_Not started._
+### Notification foundation (2026-12-29, branch `feat/notification-preferences`)
+
+Added per-membership email choices in Settings and internal delivery records with deduplication, time-limited claims and bounded retries. The queue is dormant. Partner email, unsubscribe, calendar invitations, scheduling and web push remain separate work.
+
+Compare the 360 px Settings overview at `16-settings-360` with the expanded `16b-notifications-360` capture. The existing account section holds the new controls on both phone and desktop.

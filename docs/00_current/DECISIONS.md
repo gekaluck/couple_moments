@@ -99,6 +99,12 @@ Duet stores confirmations and favorites as per-user event reactions. A suggested
 
 Memories highlights a calendar-day anniversary or the latest past event. Quotes come from comments written after the event started. The chronological album excludes the highlight until search or filters are active.
 
+## 2026-12-29 - Personal notification choices and delivery records
+
+Store Duet email preferences per membership so they apply across devices and remain private to each member of each space. A missing row uses the shared policy defaults. Saving a single switch leaves other choices intact.
+
+The existing reminder record requires an event and cannot represent ideas or retain a cancellation after event deletion. Introduce an additive delivery table with stable source IDs, revisions and bounded retry state. Keep it disconnected from live actions until a sender, unsubscribe flow and duplicate-invitation policy are in place.
+
 ## Links
 - READ_THIS_FIRST.md
 - docs/00_current/ARCHITECTURE.md

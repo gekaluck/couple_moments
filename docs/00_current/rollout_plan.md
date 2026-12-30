@@ -1,12 +1,19 @@
 # Rollout Plan & Backlog
 
-Updated: 2026-12-27
+Updated: 2026-12-29
 
 ## Status
 
 Private beta, live on Vercel with real usage. **The active delivery plan is `/REVIVAL_PLAN.md` (repo root)** — phases: hygiene → mobile bug squash → design pass → email invites/notifications. This file tracks the backlog ledger and completed-cycle history.
 
 ---
+
+## Notification foundation
+
+- Apply `20261229150000_notification_preferences` before serving the new Settings page. This adds tables and enum types without backfilling existing accounts.
+- Run `tests/notifications.spec.ts` against disposable Postgres. Verify per-member and per-space isolation, save failures, opt-outs, deduplication, concurrent claims, retries, demo suppression and membership removal.
+- Review `16b-notifications-360` and `17b-notifications-desktop` from the screenshot harness. Check that muting email preserves topic choices on both devices.
+- No partner emails, calendar attachments or reminders are dispatched in this step. Before enabling delivery, test unsubscribe, Google invite suppression and stale or cancelled plans using test recipients.
 
 ## Mobile Home and Memories verification
 
